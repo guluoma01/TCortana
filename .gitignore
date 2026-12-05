@@ -1,0 +1,57 @@
+# Private config & secrets
+config.json
+secrets/**
+!secrets/README.md
+!secrets/*.example
+!.gitkeep
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Runtime / personal corpora
+data/**
+!data/**/.gitkeep
+!data/memory/core.example.md
+!data/memory/world.example.md
+!data/sources/README.md
+journal/**
+!journal/.gitkeep
+!journal/picture/.gitkeep
+!journal/README.md
+daily/**
+!daily/.gitkeep
+reports/**
+!reports/.gitkeep
+
+# Logs / state / stamps
+**/state.json
+**/state.json.bak
+**/*stamp*.json
+**/events.jsonl
+**/feedback.jsonl
+**/reports.jsonl
+**/memory.jsonl
+**/snapshots.json*
+
+# Build outputs
+*.exe
+*.exe.config
+*.pdb
+*.dll
+bin/
+obj/
+out/
+dist/
+build/
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Backups from private deployments
+_sign_backup*/
+*.bak

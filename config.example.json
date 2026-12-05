@@ -1,0 +1,125 @@
+{
+  "timezone": "Asia/Shanghai",
+  "dataDir": "data",
+  "icsDir": "data/ics",
+  "whitelistDirs": [],
+  "exclude": [],
+  "secretExclude": [
+    "secrets",
+    ".git",
+    "*.pfx",
+    "*.key"
+  ],
+  "readFullText": false,
+  "captureWindowTitle": false,
+  "pollSeconds": 15,
+  "idleThresholdSeconds": 300,
+  "allowWin32": true,
+  "personal_journal": {
+    "enabled": false,
+    "directory": "D:\\\\TCortana\\\\journal",
+    "filename_pattern": "YYYY-MM-DD",
+    "read_only": true
+  },
+  "work_notes": {
+    "enabled": false,
+    "file": "Work Notes (工作笔记)",
+    "path": "",
+    "read_only": true
+  },
+  "machine_logs_dir": "D:\\\\TCortana\\\\daily",
+  "reports_dir": "D:\\\\TCortana\\\\reports",
+  "model": {
+    "provider": "deepseek",
+    "enabled": false,
+    "status": "pending",
+    "allow_paid": false,
+    "free_quota_confirmed": false,
+    "image_api_enabled": false,
+    "model_name": "deepseek-flash",
+    "model_pro": "deepseek-v4-pro",
+    "require_manual_input": true
+  },
+  "schedule": {
+    "timezone": "Asia/Shanghai",
+    "local_recap_prep_hour": 21,
+    "daily_review_hour": 21,
+    "deepseek_call_window": "00:00-08:00,12:00-13:00",
+    "deepseek_upload_policy": "idle_windows",
+    "deepseek_max_batches_per_window": 1,
+    "deepseek_max_batches_per_month": 1,
+    "monthly_summary_day": 1,
+    "file_content_local_only_during_month": true,
+    "deepseek_call_windows": [
+      "00:00-08:00",
+      "12:00-13:00"
+    ],
+    "deepseek_weekend_unrestricted": false,
+    "deepseek_window_model": "deepseek-flash",
+    "auto_daily_report": false,
+    "auto_daily_report_slots": [
+      "21:00"
+    ],
+    "auto_photo_score_slot": "22:00",
+    "_comment_windows": "EXAMPLE only (Asia/Shanghai, half-open). Replace with your own windows. These are illustrative defaults for the public template, not anyone private schedule."
+  },
+  "mcp": {
+    "enabled": false,
+    "servers": [
+      {
+        "name": "filesystem",
+        "enabled": false,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "D:\\TCortana"
+        ],
+        "note": "官方 npm 包 @modelcontextprotocol/server-filesystem。客户端仍须执行 PathPolicy，不得绕过白名单。默认不下载、不启动。"
+      },
+      {
+        "name": "fetch",
+        "enabled": false,
+        "command": "uvx",
+        "args": [
+          "mcp-server-fetch"
+        ],
+        "note": "官方为 Python 包 mcp-server-fetch（modelcontextprotocol/servers）。npm 上没有 @modelcontextprotocol/server-fetch。也可用 python -m mcp_server_fetch。默认不下载、不启动、不访问网络。"
+      },
+      {
+        "name": "browser",
+        "enabled": false,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@playwright/mcp"
+        ],
+        "note": "官方包名 @playwright/mcp（Microsoft Playwright MCP）。启用可能另下浏览器内核。默认不下载、不启动、不访问网络。"
+      }
+    ]
+  },
+  "photo_score": {
+    "enabled": false,
+    "directory": "journal\\picture",
+    "model": "glm-4.6v-flash",
+    "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+    "slot": "22:00",
+    "max_images": 8
+  },
+  "daily_report": {
+    "require_journal_read": true,
+    "require_work_notes_read": true,
+    "require_deepseek": true,
+    "forbid_raw_dump": true,
+    "morning_slot_uses_previous_day": true,
+    "journey_directory": "D:\\\\TCortana\\\\journal"
+  },
+  "privacy": {
+    "document_content_api_consent": false,
+    "image_content_api_consent": false,
+    "personal_journal_api_consent": false,
+    "work_notes_api_consent": false
+  },
+  "extractMaxBytes": 65536,
+  "imageMaxBytes": 40000000
+}
