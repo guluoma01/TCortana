@@ -1,10 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  薄启动器：只把参数转发到 D:\TCortana\agent.ps1。
+  Thin launcher: forward arguments to D:\TCortana\agent.ps1 only.
 .DESCRIPTION
-  这是唯一允许放在 C 盘用户目录的程序文件。本身不在 C 盘写入数据，
-  也不把本目录当作程序根目录。若 D 盘入口不存在，则明确失败。
+  This is the only program file allowed in a user directory on the system disk.
+  It does not write data on C:, and it does not treat this directory as the program root.
+  If the entry script on D: is missing, it fails explicitly.
 #>
 [CmdletBinding()]
 param(
@@ -29,7 +30,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $target = 'D:\TCortana\agent.ps1'
 if (-not (Test-Path -LiteralPath $target)) {
-    Write-Host ('[ERROR] 找不到 D 盘程序入口：{0}。完整程序应安装在 D:\TCortana\，本文件只是转发启动器，不会在 C 盘写入数据。' -f $target)
+    Write-Host ('[ERROR] Program entry on D: was not found: {0}. Install the full program at D:\TCortana\. This file is only a forwarder and does not write data on C:.' -f $target)
     exit 1
 }
 

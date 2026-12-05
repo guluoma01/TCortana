@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
-# 本地存储：JSONL 日志 + 原子 state JSON + 文件锁。
-# 明确偏离设计文档中的 SQLite：本实现不使用、也不声称实现了 SQLite。
+# Local storage: JSONL logs, atomic state JSON, and a file lock.
+# This deliberately departs from SQLite in the design document: this implementation does not use SQLite and does not claim to implement it.
 
 function Get-AgentDefaultConfig {
     return [ordered]@{
@@ -24,7 +24,7 @@ function Get-AgentDefaultConfig {
 
 function Get-AgentPaths {
     if ($null -eq $script:AgentDataDir) {
-        throw '数据目录尚未初始化'
+        throw 'Data directory is not initialized yet'
     }
     $data = $script:AgentDataDir
     return [ordered]@{
@@ -145,7 +145,7 @@ function Enter-AgentLock {
             Start-Sleep -Milliseconds 80
         }
     }
-    throw ('无法获取数据目录锁（可能有另一进程正在运行）：{0}' -f $lastErr.Exception.Message)
+    throw ('Could not acquire the data-directory lock (another process may be running): {0}' -f $lastErr.Exception.Message)
 }
 
 function Exit-AgentLock {
@@ -195,7 +195,7 @@ function Get-DefaultAgentState {
         pending_report_id = $null
         auto_daily_report_slots = [ordered]@{}
         updated_at_utc    = (Get-AgentUtcNowString)
-        note              = '状态机用语，不称真实生命。本实现不使用能量缓冲。'
+        note              = 'State-machine wording. This does not claim a real life. This implementation does not use an energy buffer.'
     }
 }
 
@@ -273,13 +273,13 @@ function Read-AgentJsonl {
             if ($null -ne $obj) { [void]$result.Add($obj) }
         } catch {
             $isLast = ($i -eq ($total - 1))
-            $msg = ('jsonl 行解析失败 path={0} line={1} last={2} err={3}' -f $Path, ($i + 1), $isLast, $_.Exception.Message)
+            $msg = ('jsonl line parse failed path={0} line={1} last={2} err={3}' -f $Path, ($i + 1), $isLast, $_.Exception.Message)
             Write-AgentSkippedLine -Message $msg -Raw $t
             if (-not $isLast) {
-                # 中间损坏行跳过，继续
+                # A corrupt line in the middle is skipped, and reading continues
                 continue
             }
-            # 最后一行视为崩溃截断，跳过且不抛出
+            # Treat the last line as a crash truncation: skip it and do not throw
             continue
         }
     }
@@ -311,7 +311,7 @@ function Get-LatestById {
 function Write-AgentConfigFile {
     param([string]$Path, $Config)
     $json = ConvertTo-AgentJson -Value $Config
-    # 略作格式化：仅保证 UTF-8 BOM，便于记事本打开
+    # Light formatting: only a UTF-8 BOM is guaranteed, so Notepad can open the file
     $pretty = $json
     $bytes = (Get-AgentUtf8 -Bom).GetBytes($pretty)
     [System.IO.File]::WriteAllBytes($Path, $bytes)

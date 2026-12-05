@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
-# 确定性状态机：评分、暂停、恢复、唤醒。禁止由模型改写状态。
-# 偏离设计文档中的能量缓冲：按用户最新要求，正面则继续，否则结算为 dead。
+# Deterministic state machine: score, pause, resume, wake. A model must not rewrite state.
+# This departs from an energy buffer in the design notes: a positive score continues; otherwise the result is settled as dead.
 
 function Get-AgentStatusView {
     $st = Read-AgentState
@@ -20,8 +20,8 @@ function Get-AgentStatusView {
         latest_report     = $latest
         data_dir          = $paths.DataDir
         timezone          = (Get-AgentProperty -Object $script:AgentConfig -Name 'timezone' -Default 'Asia/Shanghai')
-        storage           = 'JSONL + atomic state JSON（不是 SQLite）'
-        scoring_rule      = '三维 1-5，平均>=4 且每项>=3 为正面并继续；其他结算为 dead。未评分保持 pending，停止新观察与复盘。评分不能自动复活。'
+        storage           = 'JSONL + atomic state JSON (not SQLite)'
+        scoring_rule      = 'Three scores from 1 to 5. A mean >= 4 and every item >= 3 is positive and continues; anything else settles as dead. An unscored report stays pending and stops new observation and review. A score cannot wake the agent by itself.'
     }
 }
 
@@ -33,7 +33,7 @@ function Set-AgentRuntimeState {
         [switch]$ClearPending
     )
     $allowed = @('active', 'pending_feedback', 'paused', 'dead')
-    if ($allowed.IndexOf($State) -lt 0) { throw ('非法状态：{0}' -f $State) }
+    if ($allowed.IndexOf($State) -lt 0) { throw ('Illegal state: {0}' -f $State) }
     $st = Read-AgentState
     $st['state'] = $State
     if ($null -ne $Epoch) { $st['epoch'] = [int]$Epoch }
@@ -65,7 +65,7 @@ function Get-LatestReportRecord {
             if ($null -ne $foundP) { return $foundP }
         }
         if ($all.Count -eq 0) { return $null }
-        # 同一 report_id 可能有多条索引（追加更新），取最后一条记录对应的最新状态
+        # The same report_id can appear more than once (appended updates). Keep the last record, which has the latest status.
         $map = [ordered]@{}
         $order = New-Object System.Collections.Generic.List[string]
         foreach ($r in $all) {
@@ -87,7 +87,7 @@ function Get-LatestReportRecord {
 function Get-LatestFeedback {
     param([string]$ReportId)
     $paths = Get-AgentPaths
-    # 先赋值再枚举，避免 @(fn) 套在「return ,$array」上时，单条记录匹配失败。
+    # Assign before enumerating. Wrapping a function that returns ,$array in @() can fail to match a single record.
     $all = Read-AgentJsonl -Path $paths.Feedback
     $found = $null
     foreach ($r in @($all)) {
@@ -121,7 +121,7 @@ function Resolve-AgentScoreDecision {
         all_ge_3 = $allGe3
         positive = $positive
         scores   = $Scores
-        names    = @('事实准确', '有用', '目标理解')
+        names    = @('Factual accuracy', 'Useful', 'Goal understanding')
     }
 }
 
@@ -130,20 +130,20 @@ function Submit-AgentScore {
         [string]$ReportId,
         $Scores
     )
-    # 不要对带前置逗号返回的 int[] 再套 @()，否则 Count 会变成 1。
+    # Do not wrap an int[] that was returned with a leading comma in @(). That makes Count equal 1.
     $arr = ConvertTo-AgentScoreArray -Scores $Scores
     if ($null -eq $arr) { $arr = @() }
     elseif ($arr -isnot [System.Array]) { $arr = @($arr) }
     if ($arr.Count -ne 3) {
-        throw '评分必须是 3 个整数，顺序为：事实准确, 有用, 目标理解。例如 -Scores 5,5,4'
+        throw 'A score must be 3 integers, in order: Factual accuracy, Useful, Goal understanding. Example: -Scores 5,5,4'
     }
     foreach ($s in $arr) {
-        if ($s -lt 1 -or $s -gt 5) { throw '每项评分必须是 1 到 5 的整数' }
+        if ($s -lt 1 -or $s -gt 5) { throw 'Each score must be an integer from 1 to 5' }
     }
     $decision = Resolve-AgentScoreDecision -Scores $arr
     $st = Read-AgentState
     $report = Get-LatestReportRecord -ReportId $ReportId
-    if ($null -eq $report) { throw '找不到要评分的报告。请先使用 Report，或检查 -ReportId。' }
+    if ($null -eq $report) { throw 'No report was found to score. Run Report first, or check -ReportId.' }
     $rid = [string](Get-AgentProperty -Object $report -Name 'report_id')
     $existing = Get-LatestFeedback -ReportId $rid
     $paths = Get-AgentPaths
@@ -174,14 +174,14 @@ function Submit-AgentScore {
                 state    = $st['state']
                 report_id= $rid
                 decision = $decision
-                message  = '相同评分已结算，本次为幂等空操作，状态不变。'
+                message  = 'The same score is already settled. This call is an idempotent no-op and the state is unchanged.'
             }
         }
         $rev = 1 + [int](Get-AgentProperty -Object $existing -Name 'revision_n' -Default 1)
         $fb['revision_n'] = $rev
         $fb['revised_at_utc'] = Get-AgentUtcNowString
         if ([string]$st['state'] -eq 'dead') {
-            $fb['note'] = '更正已记录，但评分不能自动复活。需要手动 Wake 并开启新纪元。'
+            $fb['note'] = 'The correction was recorded, but a score cannot wake the agent by itself. Use Wake manually to start a new epoch.'
             Append-AgentJsonl -Path $paths.Feedback -Object $fb
             return [ordered]@{
                 result   = 'corrected_no_revive'
@@ -199,7 +199,7 @@ function Submit-AgentScore {
                 state    = 'dead'
                 report_id= $rid
                 decision = $decision
-                message  = '更正后不再满足正面条件，已结算为 dead。自动采集与复盘已停止。'
+                message  = 'After the correction the positive condition no longer holds, so the state is settled as dead. Automatic collection and review have stopped.'
             }
         }
         return [ordered]@{
@@ -207,12 +207,12 @@ function Submit-AgentScore {
             state    = $st['state']
             report_id= $rid
             decision = $decision
-            message  = '已更正评分记录。当前仍为正面，状态不变。'
+            message  = 'The score record was corrected. It is still positive, so the state is unchanged.'
         }
     }
 
     if ([string]$st['state'] -eq 'dead') {
-        throw '当前已是 dead。评分不会自动恢复，请使用 Wake。'
+        throw 'The state is already dead. A score will not restore it. Use Wake.'
     }
 
     $pending = [string]$st['pending_report_id']
@@ -223,9 +223,9 @@ function Submit-AgentScore {
     $autoOk = ($reportStatus -eq 'auto') -and ($stName -eq 'active' -or $stName -eq 'paused')
     if (-not $pendingOk -and -not $autoOk) {
         if (-not $pendingMatch) {
-            throw ('没有与该报告对应的待评记录（pending={0}，报告={1}）。' -f $pending, $rid)
+            throw ('There is no pending score for this report (pending={0}, report={1}).' -f $pending, $rid)
         }
-        throw ('当前状态 {0} 不允许首次结算该报告。' -f $stName)
+        throw ('The current state {0} does not allow the first settlement of this report.' -f $stName)
     }
 
     Append-AgentJsonl -Path $paths.Feedback -Object $fb
@@ -238,7 +238,7 @@ function Submit-AgentScore {
             state    = $newState
             report_id= $rid
             decision = $decision
-            message  = '正面评价已结算，可以继续观察与复盘。'
+            message  = 'The positive score is settled. Observation and review can continue.'
         }
     } else {
         $null = Set-AgentRuntimeState -State 'dead' -ClearPending
@@ -247,45 +247,45 @@ function Submit-AgentScore {
             state    = 'dead'
             report_id= $rid
             decision = $decision
-            message  = '未达到正面条件（需平均>=4 且每项>=3），已停止自动观察与复盘。可用 Wake 手动恢复并开启新纪元。'
+            message  = 'The positive condition was not met (mean >= 4 and every item >= 3), so automatic observation and review have stopped. Use Wake to restore manually and start a new epoch.'
         }
     }
 }
 
 function Invoke-AgentPause {
     $st = Read-AgentState
-    if ([string]$st['state'] -eq 'dead') { throw '已是 dead 状态，请先 Wake。' }
+    if ([string]$st['state'] -eq 'dead') { throw 'The state is already dead. Wake first.' }
     if ([string]$st['state'] -eq 'paused') {
-        return [ordered]@{ state = 'paused'; message = '已经是暂停状态。' }
+        return [ordered]@{ state = 'paused'; message = 'Already paused.' }
     }
     $pending = $st['pending_report_id']
     $null = Set-AgentRuntimeState -State 'paused' -PendingReportId $pending
-    return [ordered]@{ state = 'paused'; pending_report_id = $pending; message = '已暂停。不会进行新的观察或复盘。若有待评报告仍可评分。' }
+    return [ordered]@{ state = 'paused'; pending_report_id = $pending; message = 'Paused. No new observation or review. A report that is still waiting for a score can still be scored.' }
 }
 
 function Invoke-AgentResume {
     $st = Read-AgentState
-    if ([string]$st['state'] -ne 'paused') { throw ('当前不是暂停（{0}），无法 Resume。' -f $st['state']) }
+    if ([string]$st['state'] -ne 'paused') { throw ('Not paused ({0}), so Resume cannot run.' -f $st['state']) }
     $pending = [string]$st['pending_report_id']
     if (-not [string]::IsNullOrWhiteSpace($pending)) {
         $null = Set-AgentRuntimeState -State 'pending_feedback' -PendingReportId $pending
-        return [ordered]@{ state = 'pending_feedback'; message = '已恢复到待评分，须先评分后才能继续观察。' }
+        return [ordered]@{ state = 'pending_feedback'; message = 'Restored to waiting for a score. Score it before observation can continue.' }
     }
     $null = Set-AgentRuntimeState -State 'active' -ClearPending
-    return [ordered]@{ state = 'active'; message = '已恢复为 active。' }
+    return [ordered]@{ state = 'active'; message = 'Restored to active.' }
 }
 
 function Invoke-AgentWake {
     $st = Read-AgentState
     if ([string]$st['state'] -ne 'dead') {
-        throw ('仅 dead 状态可 Wake。当前为 {0}。' -f $st['state'])
+        throw ('Wake is allowed only from dead. Current state is {0}.' -f $st['state'])
     }
     $epoch = 1 + [int](Get-AgentProperty -Object $st -Name 'epoch' -Default 1)
     $null = Set-AgentRuntimeState -State 'active' -Epoch $epoch -ClearPending
     return [ordered]@{
         state   = 'active'
         epoch   = $epoch
-        message = ('已手动唤醒，新纪元 {0}。旧报告的评分不会自动复活本系统。' -f $epoch)
+        message = ('Woken manually. New epoch {0}. Scores on old reports do not wake this system by themselves.' -f $epoch)
     }
 }
 

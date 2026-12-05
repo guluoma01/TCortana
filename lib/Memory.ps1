@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# 可追加、可查询的本地记忆。correction 通过 supersedes 覆盖旧记录。
+# Append-only local memory that can be queried. A correction supersedes the older record.
 
 function Get-AgentMemoryRecords {
     $paths = Get-AgentPaths
@@ -45,7 +45,7 @@ function Add-AgentMemory {
     )
     $typ = $Type.ToLowerInvariant()
     if (@('fact', 'inference', 'correction').IndexOf($typ) -lt 0) {
-        throw '记忆类型必须是 fact、inference 或 correction'
+        throw 'Memory type must be fact, inference, or correction'
     }
     $st = Read-AgentState
     $id = New-AgentId -Prefix 'mem_'
@@ -76,7 +76,7 @@ function Add-AgentCorrection {
     foreach ($r in @($all)) {
         if ([string](Get-AgentProperty -Object $r -Name 'memory_id') -eq $MemoryId) { $found = $r }
     }
-    if ($null -eq $found) { throw ('找不到记忆：{0}' -f $MemoryId) }
+    if ($null -eq $found) { throw ('Memory not found: {0}' -f $MemoryId) }
     $corr = Add-AgentMemory -Text $Text -Type 'correction' -Supersedes $MemoryId
     return $corr
 }
@@ -117,8 +117,8 @@ function Search-AgentMemoryAndEvents {
 }
 
 
-# 核心长文记忆：只描述主人这个人。不是日记存档，也不是报告汇编。
-# 按主题段召回；禁止把整篇长文一次性塞进提示或日报。
+# Core long-form memory: describe only the owner. It is not a diary archive and not a report compilation.
+# Recall it by topic section. Do not stuff the whole essay into a prompt or a daily report.
 
 function Get-AgentMemoryDir {
     $paths = Get-AgentPaths
@@ -139,7 +139,7 @@ function Get-AgentCoreMemoryStampPath {
 }
 
 function Get-AgentCoreMemoryTopicNames {
-    return @('性格', '习惯', '志向与想法', '身体状况', '梦想', '近况', '未来目标')
+    return @('Personality', 'Habits', 'Ambitions and ideas', 'Physical condition', 'Dreams', 'Recent activity', 'Future goals')
 }
 
 function Resolve-AgentCoreMemoryTopic {
@@ -150,14 +150,20 @@ function Resolve-AgentCoreMemoryTopic {
     foreach ($name in (Get-AgentCoreMemoryTopicNames)) {
         if ([string]::Equals($t, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $name }
     }
+    # Canonical headings are English. The Chinese keys are the original headings, accepted as input only.
     $map = @{
-        '性格' = '性格'; '个性' = '性格'; 'personality' = '性格'
-        '习惯' = '习惯'; '作息' = '习惯'; '日程' = '习惯'; '日常' = '习惯'; '作息与日程' = '习惯'; 'schedule' = '习惯'; 'habits' = '习惯'; 'routine' = '习惯'
-        '志向与想法' = '志向与想法'; '志向' = '志向与想法'; '想法' = '志向与想法'; 'ambitions' = '志向与想法'; 'ideas' = '志向与想法'
-        '身体状况' = '身体状况'; '身体' = '身体状况'; '体况' = '身体状况'; '体态' = '身体状况'; 'physique' = '身体状况'; 'body' = '身体状况'
-        '梦想' = '梦想'; 'dreams' = '梦想'
-        '近况' = '近况'; '近期' = '近况'; '最近在做' = '近况'; 'recent' = '近况'
-        '未来目标' = '未来目标'; '目标' = '未来目标'; 'goals' = '未来目标'
+        'Personality' = 'Personality'; 'personality' = 'Personality'; '性格' = 'Personality'; '个性' = 'Personality'
+        'Habits' = 'Habits'; 'habits' = 'Habits'; 'schedule' = 'Habits'; 'routine' = 'Habits'
+        '习惯' = 'Habits'; '作息' = 'Habits'; '日程' = 'Habits'; '日常' = 'Habits'; '作息与日程' = 'Habits'
+        'Ambitions and ideas' = 'Ambitions and ideas'; 'ambitions' = 'Ambitions and ideas'; 'ideas' = 'Ambitions and ideas'
+        '志向与想法' = 'Ambitions and ideas'; '志向' = 'Ambitions and ideas'; '想法' = 'Ambitions and ideas'
+        'Physical condition' = 'Physical condition'; 'physique' = 'Physical condition'; 'body' = 'Physical condition'
+        '身体状况' = 'Physical condition'; '身体' = 'Physical condition'; '体况' = 'Physical condition'; '体态' = 'Physical condition'
+        'Dreams' = 'Dreams'; 'dreams' = 'Dreams'; '梦想' = 'Dreams'
+        'Recent activity' = 'Recent activity'; 'recent' = 'Recent activity'
+        '近况' = 'Recent activity'; '近期' = 'Recent activity'; '最近在做' = 'Recent activity'
+        'Future goals' = 'Future goals'; 'goals' = 'Future goals'
+        '未来目标' = 'Future goals'; '目标' = 'Future goals'
     }
     $key = $t.ToLowerInvariant()
     if ($map.ContainsKey($t)) { return [string]$map[$t] }
@@ -166,7 +172,7 @@ function Resolve-AgentCoreMemoryTopic {
 }
 
 function Get-AgentCoreMemoryEmptyBodySentinel {
-    return [string][char]0xFF08 + '暂无足够依据' + [string][char]0xFF09
+    return '(Not enough evidence yet)'
 }
 
 function Test-AgentCoreMemoryBodyHasFacts {
@@ -175,6 +181,9 @@ function Test-AgentCoreMemoryBodyHasFacts {
     if ([string]::IsNullOrWhiteSpace($s)) { return $false }
     $s = $s.Trim()
     if ($s -eq (Get-AgentCoreMemoryEmptyBodySentinel)) { return $false }
+    # Original placeholder （暂无足够依据）, so an older essay section still counts as empty.
+    $legacy = [string][char]0xFF08 + '暂无足够依据' + [string][char]0xFF09
+    if ($s -eq $legacy) { return $false }
     return $true
 }
 
@@ -258,7 +267,7 @@ function Format-AgentCoreMemoryDocument {
         $sections = Get-AgentProperty -Object $Document -Name 'sections' -Default $null
     }
     if ([string]::IsNullOrWhiteSpace($preamble)) {
-        $preamble = "# 个人长期记忆`n`n本文件是 Cortana 对主人这个人的核心长期记忆。只描述此人是谁，不是日记原文或报告存档。"
+        $preamble = "# Personal long-term memory`n`nThis file is Cortana's core long-term memory of the owner. It describes who this person is. It is not a diary transcript or a report archive."
     }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append($preamble.TrimEnd())
@@ -314,7 +323,7 @@ function Get-AgentCoreMemoryBriefingSegments {
         $body = $body.Trim()
         if (-not (Test-AgentCoreMemoryBodyHasFacts -Body $body)) { continue }
         if ($body.Length -gt $perCap) { $body = $body.Substring(0, $perCap).TrimEnd() + '...' }
-        $chunk = ('{0}：{1}' -f $name, $body)
+        $chunk = ('{0}: {1}' -f $name, $body)
         if (($sb.Length + $chunk.Length + 1) -gt $totalCap) {
             $remain = $totalCap - $sb.Length - 1
             if ($remain -gt 20) {
@@ -326,7 +335,7 @@ function Get-AgentCoreMemoryBriefingSegments {
     }
     $text = $sb.ToString().TrimEnd()
     if ([string]::IsNullOrWhiteSpace($text)) {
-        return '（核心长文尚无足够主题段，或仍待首次写入。）'
+        return '(The core essay does not yet have enough topic sections, or it is still waiting for the first write.)'
     }
     return $text
 }
@@ -337,7 +346,7 @@ function New-AgentCoreMemorySkeleton {
         return [ordered]@{ path = $path; created = $false; message = 'core.md already exists' }
     }
     $null = Write-AgentCoreMemoryDocument -Document ([ordered]@{
-        preamble = "# 个人长期记忆`n`n本文件是 Cortana 对主人这个人的核心长期记忆。只描述此人是谁，不是日记原文或报告存档。"
+        preamble = "# Personal long-term memory`n`nThis file is Cortana's core long-term memory of the owner. It describes who this person is. It is not a diary transcript or a report archive."
         sections = [ordered]@{}
     })
     return [ordered]@{ path = $path; created = $true; message = 'wrote heading skeleton' }
@@ -453,7 +462,7 @@ function Get-AgentCoreMemoryCompactExtract {
             $isNotes = [bool](Test-AgentIsWorkNotesFileName -FileName $name)
         }
         if ($isNotes) {
-            $note = ('[{0}] 金融/工作笔记文件已看到文件名；不要把账本、数字或流水写入长文。' -f $name)
+            $note = ('[{0}] Financial or work-notes file seen by name only; do not write the ledger, figures, or transactions into the essay.' -f $name)
             if (($sb.Length + $note.Length + 2) -le $totalCap) {
                 [void]$sb.AppendLine($note)
                 $used++
@@ -471,7 +480,7 @@ function Get-AgentCoreMemoryCompactExtract {
             $tx = [string](Get-AgentProperty -Object $ex -Name 'text' -Default '')
         }
         if (-not $ok -or [string]::IsNullOrWhiteSpace($tx)) {
-            $miss = ('[{0}] 未能抽出可用于描述此人的正文。' -f $name)
+            $miss = ('[{0}] No body could be extracted that describes this person.' -f $name)
             if (($sb.Length + $miss.Length + 2) -le $totalCap) {
                 [void]$sb.AppendLine($miss)
             }
@@ -481,7 +490,7 @@ function Get-AgentCoreMemoryCompactExtract {
         if ([string]::IsNullOrWhiteSpace($compact)) { continue }
         $label = $name
         if (-not $AllFiles -and -not [string]::IsNullOrWhiteSpace($LocalDate)) {
-            $label = ('{0}（对照日期 {1}）' -f $name, $LocalDate)
+            $label = ('{0} (comparison date {1})' -f $name, $LocalDate)
         }
         $block = ('[{0}]' -f $label) + "`n" + $compact
         if (($sb.Length + $block.Length + 2) -gt $totalCap) {
@@ -562,13 +571,14 @@ function Get-AgentCoreMemoryOfficialReportCompactExtract {
         }
         if ([string]::IsNullOrWhiteSpace($raw)) { continue }
         $status = ''
-        $sm = [regex]::Match($raw, '(?m)^-\s*模型状态：\s*(.+)$')
+        # English labels, and the original Chinese labels so an older report still parses.
+        $sm = [regex]::Match($raw, '(?m)^-\s*(?:模型状态|Model status)\s*[:：]\s*(.+)$')
         if ($sm.Success) { $status = $sm.Groups[1].Value.Trim() }
         if ([string]::IsNullOrWhiteSpace($status)) { continue }
         if ($status -notmatch '(?i)deepseek') { continue }
-        if ($status -match '无外部\s*API' -or $status -match '规则摘要') { continue }
+        if ($status -match '无外部\s*API' -or $status -match '规则摘要' -or $status -match '(?i)no external API' -or $status -match '(?i)rules summary') { continue }
         $date = ''
-        $dm = [regex]::Match($raw, '(?m)^#\s*日终复盘\s+(\d{4}-\d{2}-\d{2})')
+        $dm = [regex]::Match($raw, '(?m)^#\s*(?:日终复盘|End-of-day review)\s+(\d{4}-\d{2}-\d{2})')
         if ($dm.Success) { $date = $dm.Groups[1].Value }
         if ([string]::IsNullOrWhiteSpace($date)) {
             $name = [System.IO.Path]::GetFileName($f)
@@ -580,13 +590,13 @@ function Get-AgentCoreMemoryOfficialReportCompactExtract {
         if ([string]::IsNullOrWhiteSpace($date)) { continue }
         if (-not $AllDates -and -not [string]::IsNullOrWhiteSpace($LocalDate) -and $date -ne $LocalDate) { continue }
         $rid = ''
-        $rm = [regex]::Match($raw, '(?m)^-\s*报告 ID：\s*(\S+)')
+        $rm = [regex]::Match($raw, '(?m)^-\s*(?:报告 ID|Report ID)\s*[:：]\s*(\S+)')
         if ($rm.Success) { $rid = $rm.Groups[1].Value.Trim() }
         if ([string]::IsNullOrWhiteSpace($rid)) {
             $rid = [System.IO.Path]::GetFileNameWithoutExtension($f)
         }
         $genAt = $null
-        $gm = [regex]::Match($raw, '(?m)^-\s*生成时间（本地）：\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})')
+        $gm = [regex]::Match($raw, '(?m)^-\s*(?:生成时间（本地）|Generated \(local\))\s*[:：]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})')
         if ($gm.Success) {
             try {
                 $genAt = [datetime]::ParseExact($gm.Groups[1].Value.Trim(), 'yyyy-MM-dd HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture)
@@ -598,7 +608,8 @@ function Get-AgentCoreMemoryOfficialReportCompactExtract {
             try { $genAt = [System.IO.File]::GetLastWriteTime($f) } catch { $genAt = [datetime]::MinValue }
         }
         $body = $raw
-        $cut = $body.IndexOf('## 评分入口')
+        $cut = $body.IndexOf('## Score entry')
+        if ($cut -lt 0) { $cut = $body.IndexOf('## 评分入口') }
         if ($cut -ge 0) { $body = $body.Substring(0, $cut) }
         $cand = [ordered]@{
             path          = $f
@@ -622,7 +633,7 @@ function Get-AgentCoreMemoryOfficialReportCompactExtract {
         $cand = $byDate[$d]
         $compact = Protect-AgentCoreMemoryExtractText -Text ([string]$cand.body) -MaxLength 900
         if ([string]::IsNullOrWhiteSpace($compact)) { continue }
-        $block = ('[官方日报 {0} / {1}]' -f $cand.date, $cand.report_id) + "`n" + $compact
+        $block = ('[Official daily report {0} / {1}]' -f $cand.date, $cand.report_id) + "`n" + $compact
         if (($sb.Length + $block.Length + 2) -gt $totalCap) {
             $remain = $totalCap - $sb.Length - 8
             if ($remain -gt 40) {
@@ -726,24 +737,24 @@ function Invoke-AgentCoreMemorySeedIfDue {
         }
         $reportExtract = Get-AgentCoreMemoryOfficialReportCompactExtract -AllDates
         $sys = @'
-你在为 Cortana 写一份唯一的核心长文记忆。只描述主人这一个人。唯一目的是说明此人是谁。只写日记（及 journal 目录中的亲写材料）和官方 AI 日报所能支撑的内容，不要编造没有依据的事实。若日记与官方日报冲突，以日记为准。官方日报是 Cortana 自己的摘要，不是用户原文。不要写成日记汇编、报告存档、账本或原始数据摘抄，不要复制代码、网址或账本数字。习惯一节须包含作息与日常节奏；身体状况须包含此刻的身体状态。若某一节缺少依据，正文只写（暂无足够依据）。
+You are writing the one core long-form memory for Cortana. Describe only the owner, this one person. The only purpose is to say who this person is. Write only what the diary (and material the owner wrote in the journal directory) and the official AI daily reports can support. Do not invent facts that have no basis. If the diary and an official daily report conflict, the diary wins. An official daily report is Cortana's own summary, not the user's original words. Do not write a diary compilation, a report archive, a ledger, or a dump of raw data. Do not copy code, URLs, or ledger figures. The Habits section must include the daily rhythm. The Physical condition section must include the current physical state. If a section lacks evidence, its body must be exactly: (Not enough evidence yet)
 
-只输出 Markdown，并按此顺序使用这些二级标题：
-## 性格
-## 习惯
-## 志向与想法
-## 身体状况
-## 梦想
-## 近况
-## 未来目标
+Output Markdown only, and use these second-level headings in this order:
+## Personality
+## Habits
+## Ambitions and ideas
+## Physical condition
+## Dreams
+## Recent activity
+## Future goals
 '@
         $reportText = [string]$reportExtract.text
         if ([string]::IsNullOrWhiteSpace($reportText)) {
-            $reportText = '（没有可用的官方 DeepSeek 日报摘录）'
+            $reportText = '(No official DeepSeek daily-report excerpt is available)'
         }
         $journalText = [string]$extract.text
         if ($journalText.Length -gt 5000) { $journalText = $journalText.Substring(0, 5000) + '...' }
-        $user = "下面有两份依据，请据此写第一版核心长文。日记与用户亲写材料优先；若与官方日报冲突，以日记为准。官方日报是 Cortana 自己的摘要，不是用户原文。`n`n【日记与本地笔记紧凑摘录（已去掉账本原文）】`n" + $journalText + "`n`n【官方 AI 日报紧凑摘录】`n" + $reportText
+        $user = "Below are two sources. Write the first version of the core essay from them. The diary and material the user wrote come first. If they conflict with an official daily report, the diary wins. An official daily report is Cortana's own summary, not the user's original words.`n`n[Compact excerpts from the diary and local notes (ledger text removed)]`n" + $journalText + "`n`n[Compact excerpts from official AI daily reports]`n" + $reportText
         if ($user.Length -gt 7200) { $user = $user.Substring(0, 7200) + '...' }
         $ai = Invoke-AgentDeepSeekMemoryComplete -Text $user -SystemPrompt $sys -TimeoutSeconds 90 -MaxChars 8000
         if (-not [bool]$ai.ok) {
@@ -833,7 +844,7 @@ function Format-AgentCoreMemoryReminderMarkdown {
     }
     if ($items.Count -eq 0) { return '' }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine('## 长期记忆提醒')
+    [void]$sb.AppendLine('## Long-term memory reminders')
     [void]$sb.AppendLine('')
     foreach ($t in $items) {
         [void]$sb.Append('- ')
@@ -852,13 +863,14 @@ function Add-AgentReportMemoryReminders {
     if (-not (Test-Path -LiteralPath $MarkdownPath)) {
         return [ordered]@{ ok = $false; appended = $false; message = 'report markdown missing' }
     }
-    if ($text -notmatch '(?m)^##\s*长期记忆提醒') {
+    if ($text -notmatch '(?m)^##\s*(?:长期记忆提醒|Long-term memory reminders)') {
         $text = Format-AgentCoreMemoryReminderMarkdown -Reminders @($text)
     }
     if ([string]::IsNullOrWhiteSpace($text)) { return [ordered]@{ ok = $true; appended = $false } }
     $raw = [System.IO.File]::ReadAllText($MarkdownPath, (Get-AgentUtf8 -Bom))
-    $marker = '## 评分入口'
+    $marker = '## Score entry'
     $idx = $raw.IndexOf($marker)
+    if ($idx -lt 0) { $marker = '## 评分入口'; $idx = $raw.IndexOf($marker) }
     if ($idx -ge 0) {
         $raw = $raw.Substring(0, $idx).TrimEnd() + "`n`n" + $text.TrimEnd() + "`n`n" + $raw.Substring($idx)
     } else {
@@ -952,13 +964,13 @@ function Invoke-AgentCoreMemoryDailyUpdate {
             [void]$current.AppendLine('')
         }
         $sys = @'
-你在维护 Cortana 关于主人这个人的核心长文记忆。只描述此人是谁。把今日摘录与当前各主题段对照：已有内容不要再写一遍；只有新事实才追加到对应主题；若发现重复出现的失误或模式，写入 reminders。只写日记和官方 AI 日报所能支撑的内容，不要编造事实。若日记与官方日报冲突，以日记为准。官方日报是 Cortana 自己的摘要，不是用户原文。不要复制账本、代码、网址或账本数字。只输出 JSON，形状如下：
-{"appends":[{"topic":"习惯","text":"一句或一小段新事实"}],"reminders":["给用户的简短提醒"]}
-topic 必须是这些之一：性格、习惯、志向与想法、身体状况、梦想、近况、未来目标。若无新事实或无提醒，使用空数组。
+You maintain Cortana's core long-form memory of the owner. Describe only who this person is. Compare today's excerpts with the current topic sections: do not repeat what is already there; append a new fact only to the matching topic; if a mistake or pattern keeps recurring, put it in reminders. Write only what the diary and the official AI daily reports can support. Do not invent facts. If the diary and an official daily report conflict, the diary wins. An official daily report is Cortana's own summary, not the user's original words. Do not copy ledgers, code, URLs, or ledger figures. Output JSON only, in this shape:
+{"appends":[{"topic":"Habits","text":"one sentence or a short new fact"}],"reminders":["a short reminder for the user"]}
+topic must be one of: Personality, Habits, Ambitions and ideas, Physical condition, Dreams, Recent activity, Future goals. If there is no new fact or no reminder, use an empty array.
 '@
         $reportBlock = $reportText
-        if ([string]::IsNullOrWhiteSpace($reportBlock)) { $reportBlock = '（没有当日可用的官方 DeepSeek 日报摘录）' }
-        $user = "对照日期：{0}`n`n【当前核心长文（按主题段摘录）】`n{1}`n`n【今日日志紧凑摘录】`n{2}`n`n【当日官方 AI 日报紧凑摘录】`n{3}" -f $LocalDate, $current.ToString().TrimEnd(), $exText, $reportBlock
+        if ([string]::IsNullOrWhiteSpace($reportBlock)) { $reportBlock = '(No official DeepSeek daily-report excerpt is available for this day)' }
+        $user = "Comparison date: {0}`n`n[Current core essay (excerpts by topic)]`n{1}`n`n[Compact excerpt of today's journal]`n{2}`n`n[Compact excerpt of the official AI daily report for this day]`n{3}" -f $LocalDate, $current.ToString().TrimEnd(), $exText, $reportBlock
         if ($user.Length -gt 7000) { $user = $user.Substring(0, 7000) + '...' }
         $ai = Invoke-AgentDeepSeekMemoryComplete -Text $user -SystemPrompt $sys -TimeoutSeconds 90 -MaxChars 4000
         if (-not [bool]$ai.ok) {
@@ -1048,14 +1060,14 @@ function Invoke-AgentCoreMemoryMaintenanceIfDue {
 function Show-AgentCoreMemory {
     param([string]$Topic)
     $path = $null
-    try { $path = Get-AgentCoreMemoryPath } catch { throw '数据目录尚未初始化' }
+    try { $path = Get-AgentCoreMemoryPath } catch { throw 'The data directory is not initialized yet' }
     if ([string]::IsNullOrWhiteSpace($Topic)) {
-        Write-Host ('核心长文：{0}' -f $path)
+        Write-Host ('Core essay: {0}' -f $path)
         $doc = Split-AgentCoreMemoryDocument -Text (Read-AgentCoreMemoryText)
         foreach ($name in (Get-AgentCoreMemoryTopicNames)) {
             $body = ''
             try { $body = [string]$doc.sections[$name] } catch { $body = '' }
-            $flag = '（空）'
+            $flag = '(empty)'
             if (Test-AgentCoreMemoryBodyHasFacts -Body $body) {
                 $one = [regex]::Replace($body.Trim(), '\s+', ' ')
                 if ($one.Length -gt 80) { $one = $one.Substring(0, 80).TrimEnd() + '...' }
@@ -1067,20 +1079,20 @@ function Show-AgentCoreMemory {
     }
     $resolved = Resolve-AgentCoreMemoryTopic -Topic $Topic
     if ($null -eq $resolved) {
-        Write-AgentHost -Level 'WARN' -Message ('未知主题：{0}' -f $Topic)
+        Write-AgentHost -Level 'WARN' -Message ('Unknown topic: {0}' -f $Topic)
         return
     }
     $body = Get-AgentCoreMemorySection -Topic $resolved
     Write-Host ('## {0}' -f $resolved)
     if ([string]::IsNullOrWhiteSpace($body)) {
-        Write-Host '（该主题段为空）'
+        Write-Host '(This topic section is empty)'
     } else {
         Write-Host $body
     }
 }
 
-# 世界观长文记忆：只记录主人如何理解世界，以及从书籍与金句中提炼的观念。
-# 不得并入 core.md，也不得写成对主人这个人的肖像。按主题段召回。
+# Worldview long-form memory: record only how the owner understands the world, and ideas drawn from books and quotations.
+# Do not merge it into core.md, and do not write it as a portrait of the owner. Recall it by topic section.
 
 function Get-AgentWorldMemoryPath {
     return (Join-AgentPath @((Get-AgentMemoryDir), 'world.md'))
@@ -1108,7 +1120,7 @@ function Initialize-AgentCanonDirectory {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
     $hint = Join-AgentPath @($dir, 'README.txt')
-    $text = "把想纳入世界观长文的书籍摘录、名言警句放到这个文件夹，支持 .pdf、.docx、.doc、.txt。不要把日记或账本放在这里。Cortana 只会追加新观念，不会编造书中没有的句子。`n"
+    $text = "Put book excerpts and quotations you want in the worldview essay in this folder. .pdf, .docx, .doc, and .txt are supported. Do not put a diary or a ledger here. Cortana only appends new ideas. It will not invent a sentence that is not in the books.`n"
     $needWrite = $true
     if (Test-Path -LiteralPath $hint) {
         try {
@@ -1134,14 +1146,14 @@ function Initialize-AgentCanonDirectory {
             if (Test-Path -LiteralPath $dest) { continue }
             try { [System.IO.File]::Move($f, $dest) } catch { }
         }
-        $pointer = "书籍摘录与名言警句请放到 $dir（支持 .pdf、.docx、.doc、.txt）。这个 canon 文件夹不再使用。Cortana 的世界观长文只会从 data\sources 读取更新。`n"
+        $pointer = "Put book excerpts and quotations in $dir (.pdf, .docx, .doc, and .txt are supported). This canon folder is no longer used. Cortana updates the worldview essay only from data\sources.`n"
         [System.IO.File]::WriteAllBytes((Join-AgentPath @($legacy, 'README.txt')), (Get-AgentUtf8 -Bom).GetBytes($pointer))
     }
     return $dir
 }
 
 function Get-AgentWorldMemoryTopicNames {
-    return @('喜爱的书籍', '金句与格言', '重要观念', '对世界的理解', '行事原则')
+    return @('Favorite books', 'Quotes and aphorisms', 'Key ideas', 'Understanding of the world', 'Working principles')
 }
 
 function Resolve-AgentWorldMemoryTopic {
@@ -1152,12 +1164,18 @@ function Resolve-AgentWorldMemoryTopic {
     foreach ($name in (Get-AgentWorldMemoryTopicNames)) {
         if ([string]::Equals($t, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $name }
     }
+    # Canonical headings are English. The Chinese keys are the original headings, accepted as input only.
     $map = @{
-        '喜爱的书籍' = '喜爱的书籍'; '书籍' = '喜爱的书籍'; '书' = '喜爱的书籍'; 'books' = '喜爱的书籍'; 'favorite books' = '喜爱的书籍'
-        '金句与格言' = '金句与格言'; '金句' = '金句与格言'; '格言' = '金句与格言'; '摘抄' = '金句与格言'; 'quotes' = '金句与格言'; 'aphorisms' = '金句与格言'
-        '重要观念' = '重要观念'; '观念' = '重要观念'; 'ideas' = '重要观念'; 'insights' = '重要观念'
-        '对世界的理解' = '对世界的理解'; '世界观' = '对世界的理解'; 'worldview' = '对世界的理解'
-        '行事原则' = '行事原则'; '原则' = '行事原则'; '纠偏' = '行事原则'; 'principles' = '行事原则'
+        'Favorite books' = 'Favorite books'; 'books' = 'Favorite books'; 'favorite books' = 'Favorite books'
+        '喜爱的书籍' = 'Favorite books'; '书籍' = 'Favorite books'; '书' = 'Favorite books'
+        'Quotes and aphorisms' = 'Quotes and aphorisms'; 'quotes' = 'Quotes and aphorisms'; 'aphorisms' = 'Quotes and aphorisms'
+        '金句与格言' = 'Quotes and aphorisms'; '金句' = 'Quotes and aphorisms'; '格言' = 'Quotes and aphorisms'; '摘抄' = 'Quotes and aphorisms'
+        'Key ideas' = 'Key ideas'; 'ideas' = 'Key ideas'; 'insights' = 'Key ideas'
+        '重要观念' = 'Key ideas'; '观念' = 'Key ideas'
+        'Understanding of the world' = 'Understanding of the world'; 'worldview' = 'Understanding of the world'
+        '对世界的理解' = 'Understanding of the world'; '世界观' = 'Understanding of the world'
+        'Working principles' = 'Working principles'; 'principles' = 'Working principles'
+        '行事原则' = 'Working principles'; '原则' = 'Working principles'; '纠偏' = 'Working principles'
     }
     $key = $t.ToLowerInvariant()
     if ($map.ContainsKey($t)) { return [string]$map[$t] }
@@ -1213,7 +1231,7 @@ function Format-AgentWorldMemoryDocument {
         $sections = Get-AgentProperty -Object $Document -Name 'sections' -Default $null
     }
     if ([string]::IsNullOrWhiteSpace($preamble)) {
-        $preamble = "# 关于世界的长期记忆`n`n本文件记录主人如何理解这个世界，以及从喜爱的书籍、金句与格言中提炼出的重要观念。它不是对主人本人的肖像，不得并入核心人物长文。按主题段召回，作为每日激励与行为纠偏建议的依据。"
+        $preamble = "# Long-term memory about the world`n`nThis file records how the owner understands the world, and the important ideas drawn from favorite books, quotations, and aphorisms. It is not a portrait of the owner and must not be merged into the core personal essay. Recall it by topic section, as a basis for the day's encouragement and for a suggestion to correct course."
     }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append($preamble.TrimEnd())
@@ -1271,7 +1289,7 @@ function Get-AgentWorldMemoryBriefingSegments {
         $body = $body.Trim()
         if (-not (Test-AgentCoreMemoryBodyHasFacts -Body $body)) { continue }
         if ($body.Length -gt $perCap) { $body = $body.Substring(0, $perCap).TrimEnd() + '...' }
-        $chunk = ('{0}：{1}' -f $name, $body)
+        $chunk = ('{0}: {1}' -f $name, $body)
         if (($sb.Length + $chunk.Length + 1) -gt $totalCap) {
             $remain = $totalCap - $sb.Length - 1
             if ($remain -gt 20) { [void]$sb.AppendLine($chunk.Substring(0, $remain).TrimEnd() + '...') }
@@ -1281,7 +1299,7 @@ function Get-AgentWorldMemoryBriefingSegments {
     }
     $text = $sb.ToString().TrimEnd()
     if ([string]::IsNullOrWhiteSpace($text)) {
-        return '（世界观长文尚无足够主题段，或仍待材料写入。）'
+        return '(The worldview essay does not yet have enough topic sections, or it is still waiting for material.)'
     }
     return $text
 }
@@ -1292,7 +1310,7 @@ function New-AgentWorldMemorySkeleton {
         return [ordered]@{ path = $path; created = $false; message = 'world.md already exists' }
     }
     $null = Write-AgentWorldMemoryDocument -Document ([ordered]@{
-        preamble = "# 关于世界的长期记忆`n`n本文件记录主人如何理解这个世界，以及从喜爱的书籍、金句与格言中提炼出的重要观念。它不是对主人本人的肖像，不得并入核心人物长文。按主题段召回，作为每日激励与行为纠偏建议的依据。"
+        preamble = "# Long-term memory about the world`n`nThis file records how the owner understands the world, and the important ideas drawn from favorite books, quotations, and aphorisms. It is not a portrait of the owner and must not be merged into the core personal essay. Recall it by topic section, as a basis for the day's encouragement and for a suggestion to correct course."
         sections = [ordered]@{}
     })
     return [ordered]@{ path = $path; created = $true; message = 'wrote heading skeleton' }
@@ -1341,6 +1359,7 @@ function Test-AgentWorldMemoryCandidateText {
     $s = [string]$Text
     if ([string]::IsNullOrWhiteSpace($s)) { return $false }
     if ($s -match '[《」』「“”"]') { return $true }
+    # Quotation and book cues, including the original Chinese words, so a Chinese source is still selected.
     if ($s -match '名言|格言|摘抄|金句|引语|座右铭|读书|这本书|书名|aphorism|quote') { return $true }
     if ($s -match '(?i)\b(book|quote|aphorism|proverb)\b') { return $true }
     return $false
@@ -1383,9 +1402,9 @@ function Add-AgentWorldMemoryExtractFromDirectory {
         if (-not $ok -or [string]::IsNullOrWhiteSpace($tx)) {
             $ext = [System.IO.Path]::GetExtension($f)
             if ($ext -match '(?i)^\.(pdf|docx|doc|txt)$') {
-                if ([string]::IsNullOrWhiteSpace($reason)) { $reason = '未能抽出文本' }
+                if ([string]::IsNullOrWhiteSpace($reason)) { $reason = 'Could not extract text' }
                 if (Get-Command -Name Write-AgentHost -ErrorAction SilentlyContinue) {
-                    Write-AgentHost -Level 'WARN' -Message ('跳过资料文件 {0}：{1}' -f $name, $reason)
+                    Write-AgentHost -Level 'WARN' -Message ('Skipped source file {0}: {1}' -f $name, $reason)
                 }
             }
             continue
@@ -1521,16 +1540,16 @@ function Invoke-AgentWorldMemorySeedIfDue {
             return [ordered]@{ skipped = $true; seeded = $false; reason = 'outside-window' }
         }
         $sys = @'
-你在为 Cortana 写一份独立的世界观长文。只整理主人如何理解这个世界，以及从书籍、金句与格言中提炼出的重要观念。不要描写主人的性格、习惯、身体、日程或个人目标，那些属于另一份人物长文。不要编造书中没有的句子或观念，不要复制账本、代码或网址。若某一节缺少依据，正文只写（暂无足够依据）。
+You are writing a separate worldview essay for Cortana. Organize only how the owner understands the world, and the important ideas drawn from books, quotations, and aphorisms. Do not describe the owner's personality, habits, body, schedule, or personal goals. Those belong in the other, personal essay. Do not invent a sentence or an idea that is not in the books. Do not copy ledgers, code, or URLs. If a section lacks evidence, its body must be exactly: (Not enough evidence yet)
 
-只输出 Markdown，并按此顺序使用这些二级标题：
-## 喜爱的书籍
-## 金句与格言
-## 重要观念
-## 对世界的理解
-## 行事原则
+Output Markdown only, and use these second-level headings in this order:
+## Favorite books
+## Quotes and aphorisms
+## Key ideas
+## Understanding of the world
+## Working principles
 '@
-        $user = "下面是从 data\sources 目录与日志中筛出的、可能与书籍或观念有关的紧凑摘录。只提炼其中确实存在的内容。`n`n" + [string]$extract.text
+        $user = "Below are compact excerpts, filtered from the data\sources directory and the journal, that may relate to books or ideas. Distill only what is actually there.`n`n" + [string]$extract.text
         if ($user.Length -gt 5000) { $user = $user.Substring(0, 5000) + '...' }
         $ai = Invoke-AgentDeepSeekMemoryComplete -Text $user -SystemPrompt $sys -TimeoutSeconds 90 -MaxChars 8000
         if (-not [bool]$ai.ok) {
@@ -1597,9 +1616,9 @@ function Format-AgentWorldMotivationMarkdown {
     $t = [string]$Text
     if ([string]::IsNullOrWhiteSpace($t)) { return '' }
     $t = $t.Trim()
-    if ($t -match '(?m)^##\s*今日激励') { return $t.TrimEnd() + "`n" }
+    if ($t -match '(?m)^##\s*(?:今日激励|Encouragement and course-correction)') { return $t.TrimEnd() + "`n" }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine('## 今日激励与纠偏')
+    [void]$sb.AppendLine('## Encouragement and course-correction')
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine($t)
     return $sb.ToString().TrimEnd() + "`n"
@@ -1618,8 +1637,9 @@ function Add-AgentReportWorldMotivation {
     $text = Format-AgentWorldMotivationMarkdown -Text $text
     if ([string]::IsNullOrWhiteSpace($text)) { return [ordered]@{ ok = $true; appended = $false } }
     $raw = [System.IO.File]::ReadAllText($MarkdownPath, (Get-AgentUtf8 -Bom))
-    $marker = '## 评分入口'
+    $marker = '## Score entry'
     $idx = $raw.IndexOf($marker)
+    if ($idx -lt 0) { $marker = '## 评分入口'; $idx = $raw.IndexOf($marker) }
     if ($idx -ge 0) {
         $raw = $raw.Substring(0, $idx).TrimEnd() + "`n`n" + $text.TrimEnd() + "`n`n" + $raw.Substring($idx)
     } else {
@@ -1697,13 +1717,13 @@ function Invoke-AgentWorldMemoryDailyUpdate {
             [void]$current.AppendLine('')
         }
         $sys = @'
-你在维护 Cortana 的世界观长文（不是人物肖像）。只处理书籍、金句、格言，以及从中得到的对世界的理解和行事原则。已有内容不要重复追加；没有新材料就把 appends 留空。同时根据当前世界观主题段，写一句很短的今日激励或行为纠偏建议，必须能在现有文本中找到依据，不要编造。不要把性格、习惯、身体或个人日程写进来，不要复制账本、代码或网址。只输出 JSON：
-{"appends":[{"topic":"重要观念","text":"一句新观念"}],"motivation":"一句今日激励或纠偏建议"}
-topic 必须是这些之一：喜爱的书籍、金句与格言、重要观念、对世界的理解、行事原则。若无新内容或无法写出有依据的激励，使用空数组或空字符串。
+You maintain Cortana's worldview essay (not a portrait of the person). Handle only books, quotations, and aphorisms, and the understanding of the world and working principles drawn from them. Do not append text that is already there. If there is no new material, leave appends empty. Also, from the current worldview topic sections, write one very short encouragement or course-correction for today. It must be supported by the existing text. Do not invent it. Do not bring in personality, habits, the body, or a personal schedule. Do not copy ledgers, code, or URLs. Output JSON only:
+{"appends":[{"topic":"Key ideas","text":"one new idea"}],"motivation":"one sentence of encouragement or course-correction for today"}
+topic must be one of: Favorite books, Quotes and aphorisms, Key ideas, Understanding of the world, Working principles. If there is nothing new, or no encouragement that the text supports, use an empty array or an empty string.
 '@
         $exText = [string]$extract.text
-        if ([string]::IsNullOrWhiteSpace($exText)) { $exText = '（今日没有新的书籍或金句摘录。）' }
-        $user = "对照日期：{0}`n`n【当前世界观长文（按主题段摘录）】`n{1}`n`n【可能相关的新摘录】`n{2}" -f $LocalDate, $current.ToString().TrimEnd(), $exText
+        if ([string]::IsNullOrWhiteSpace($exText)) { $exText = '(No new book or quotation excerpt today.)' }
+        $user = "Comparison date: {0}`n`n[Current worldview essay (excerpts by topic)]`n{1}`n`n[New excerpts that may be relevant]`n{2}" -f $LocalDate, $current.ToString().TrimEnd(), $exText
         if ($user.Length -gt 5500) { $user = $user.Substring(0, 5500) + '...' }
         $ai = Invoke-AgentDeepSeekMemoryComplete -Text $user -SystemPrompt $sys -TimeoutSeconds 90 -MaxChars 4000
         if (-not [bool]$ai.ok) {
@@ -1764,14 +1784,14 @@ function Invoke-AgentWorldMemoryPendingUpdateIfDue {
 function Show-AgentWorldMemory {
     param([string]$Topic)
     $path = $null
-    try { $path = Get-AgentWorldMemoryPath } catch { throw '数据目录尚未初始化' }
+    try { $path = Get-AgentWorldMemoryPath } catch { throw 'The data directory is not initialized yet' }
     if ([string]::IsNullOrWhiteSpace($Topic)) {
-        Write-Host ('世界观长文：{0}' -f $path)
+        Write-Host ('Worldview essay: {0}' -f $path)
         $doc = Split-AgentWorldMemoryDocument -Text (Read-AgentWorldMemoryText)
         foreach ($name in (Get-AgentWorldMemoryTopicNames)) {
             $body = ''
             try { $body = [string]$doc.sections[$name] } catch { $body = '' }
-            $flag = '（空）'
+            $flag = '(empty)'
             if (Test-AgentCoreMemoryBodyHasFacts -Body $body) {
                 $one = [regex]::Replace($body.Trim(), '\s+', ' ')
                 if ($one.Length -gt 80) { $one = $one.Substring(0, 80).TrimEnd() + '...' }
@@ -1783,12 +1803,12 @@ function Show-AgentWorldMemory {
     }
     $resolved = Resolve-AgentWorldMemoryTopic -Topic $Topic
     if ($null -eq $resolved) {
-        Write-AgentHost -Level 'WARN' -Message ('未知世界观主题：{0}' -f $Topic)
+        Write-AgentHost -Level 'WARN' -Message ('Unknown worldview topic: {0}' -f $Topic)
         return
     }
     $body = Get-AgentWorldMemorySection -Topic $resolved
     Write-Host ('## {0}' -f $resolved)
-    if ([string]::IsNullOrWhiteSpace($body)) { Write-Host '（该主题段为空）' } else { Write-Host $body }
+    if ([string]::IsNullOrWhiteSpace($body)) { Write-Host '(This topic section is empty)' } else { Write-Host $body }
 }
 
 function Show-AgentMemory {
@@ -1796,6 +1816,7 @@ function Show-AgentMemory {
     $k = [string]$Kind
     if ([string]::IsNullOrWhiteSpace($k)) { $k = 'core' }
     $k = $k.Trim().ToLowerInvariant()
+    # shijie, 世界, and 世界观 are accepted aliases for the worldview essay.
     if ($k -eq 'world' -or $k -eq 'shijie' -or $Kind -eq '世界' -or $Kind -eq '世界观') {
         Show-AgentWorldMemory -Topic $Topic
     } else {

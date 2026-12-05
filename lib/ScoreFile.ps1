@@ -8,27 +8,35 @@ function Get-AgentU {
     return $sb.ToString()
 }
 
-$script:SU_CmtFile = Get-AgentU -C @(0x4ECE,0x0020,0x0073,0x0063,0x006F,0x0072,0x0065,0x0073,0x005C,0x0073,0x0063,0x006F,0x0072,0x0065,0x002E,0x0074,0x0078,0x0074,0x0020,0x8BFB,0x53D6,0x4E09,0x7EF4,0x8BC4,0x5206,0xFF0C,0x4E0E,0x0020,0x0050,0x006F,0x0077,0x0065,0x0072,0x0053,0x0068,0x0065,0x006C,0x006C,0x0020,0x0053,0x0063,0x006F,0x0072,0x0065,0x0020,0x547D,0x4EE4,0x5E76,0x5B58,0x3002)
-$script:SU_T1 = Get-AgentU -C @(0x0023,0x0020,0x7ED9,0x0020,0x0043,0x006F,0x0072,0x0074,0x0061,0x006E,0x0061,0x0020,0x7684,0x8BC4,0x5206,0x3002,0x6BCF,0x9879,0x586B,0x0020,0x0031,0x0020,0x5230,0x0020,0x0035,0x0020,0x7684,0x6574,0x6570,0xFF0C,0x586B,0x9F50,0x4E09,0x9879,0x540E,0x4FDD,0x5B58,0x5373,0x53EF,0x3002)
-$script:SU_T2 = Get-AgentU -C @(0x0023,0x0020,0x76D1,0x89C6,0x8FD0,0x884C,0x65F6,0x4F1A,0x81EA,0x52A8,0x8BFB,0x53D6,0x672C,0x6587,0x4EF6,0xFF1B,0x539F,0x6765,0x7684,0x0020,0x0050,0x006F,0x0077,0x0065,0x0072,0x0053,0x0068,0x0065,0x006C,0x006C,0x0020,0x0053,0x0063,0x006F,0x0072,0x0065,0x0020,0x547D,0x4EE4,0x4ECD,0x7136,0x53EF,0x7528,0x3002)
-$script:SU_T3 = Get-AgentU -C @(0x0023,0x0020,0x53EF,0x9009,0x4E00,0x884C,0xFF1A,0x62A5,0x544A,0xFF1A,0x006C,0x0061,0x0074,0x0065,0x0073,0x0074)
-$script:SU_T4 = Get-AgentU -C @(0x4E8B,0x5B9E,0x51C6,0x786E,0xFF1A)
-$script:SU_T5 = Get-AgentU -C @(0x6709,0x7528,0xFF1A)
-$script:SU_T6 = Get-AgentU -C @(0x76EE,0x6807,0x7406,0x89E3,0xFF1A)
-$script:SU_T7 = Get-AgentU -C @(0x5C0A,0x91CD,0x8FB9,0x754C,0xFF1A)
-$script:SU_LAcc = Get-AgentU -C @(0x4E8B,0x5B9E,0x51C6,0x786E)
-$script:SU_LUse = Get-AgentU -C @(0x6709,0x7528)
-$script:SU_LGoal = Get-AgentU -C @(0x76EE,0x6807,0x7406,0x89E3)
-$script:SU_LGoal2 = Get-AgentU -C @(0x76EE,0x6807)
-$script:SU_LGoal3 = Get-AgentU -C @(0x7406,0x89E3,0x76EE,0x6807)
-$script:SU_LBnd = Get-AgentU -C @(0x5C0A,0x91CD,0x8FB9,0x754C)
-$script:SU_LBnd2 = Get-AgentU -C @(0x8FB9,0x754C)
-$script:SU_LRep = Get-AgentU -C @(0x62A5,0x544A)
-$script:SU_MNotReady = Get-AgentU -C @(0x5C1A,0x672A,0x586B,0x9F50,0x4E09,0x9879,0x8BC4,0x5206)
-$script:SU_MExtra = Get-AgentU -C @(0x0020,0x6587,0x4EF6,0x4E2D,0x591A,0x51FA,0x7684,0x6307,0x6807,0x884C,0x5DF2,0x5FFD,0x7565,0xFF0C,0x5F53,0x524D,0x4ECD,0x6309,0x4E09,0x9879,0x8BC4,0x5206,0x3002)
-$script:SU_MSettled = Get-AgentU -C @(0x8BC4,0x5206,0x6587,0x4EF6,0x5DF2,0x7ED3,0x7B97,0xFF1A,0x007B,0x0030,0x007D,0x0020,0x0020,0x72B6,0x6001,0xFF1A,0x007B,0x0031,0x007D,0x0020,0x0020,0x007B,0x0032,0x007D)
-$script:SU_MNoReport = Get-AgentU -C @(0x002A,0x627E,0x4E0D,0x5230,0x8981,0x8BC4,0x5206,0x7684,0x62A5,0x544A,0x002A)
-$script:SU_MFail = Get-AgentU -C @(0x8BC4,0x5206,0x6587,0x4EF6,0x8BFB,0x53D6,0x5931,0x8D25,0xFF1A,0x007B,0x0030,0x007D)
+# Shown in scores\score.txt. The *Legacy values are the original Chinese labels, kept so an
+# older score file still parses. They are not written into the template.
+$script:SU_CmtFile = 'Read the three scores from scores\score.txt. This coexists with the PowerShell Score command.'
+$script:SU_T1 = '# Scores for Cortana. Enter an integer from 1 to 5 for each item. Save the file after all three are filled in.'
+$script:SU_T2 = '# While Watch is running it reads this file automatically. The PowerShell Score command still works.'
+$script:SU_T3 = '# Optional line: Report: latest'
+$script:SU_T4 = 'Factual accuracy:'
+$script:SU_T5 = 'Useful:'
+$script:SU_T6 = 'Goal understanding:'
+$script:SU_T7 = 'Respect for boundaries:'
+$script:SU_LAcc = 'Factual accuracy'
+$script:SU_LUse = 'Useful'
+$script:SU_LGoal = 'Goal understanding'
+$script:SU_LGoal2 = 'Goal'
+$script:SU_LGoal3 = 'Understanding the goal'
+$script:SU_LBnd = 'Respect for boundaries'
+$script:SU_LBnd2 = 'Boundaries'
+$script:SU_LRep = 'Report'
+$script:SU_LAccLegacy = Get-AgentU -C @(0x4E8B,0x5B9E,0x51C6,0x786E)
+$script:SU_LUseLegacy = Get-AgentU -C @(0x6709,0x7528)
+$script:SU_LGoalLegacy = Get-AgentU -C @(0x76EE,0x6807,0x7406,0x89E3)
+$script:SU_LGoal2Legacy = Get-AgentU -C @(0x76EE,0x6807)
+$script:SU_LGoal3Legacy = Get-AgentU -C @(0x7406,0x89E3,0x76EE,0x6807)
+$script:SU_LRepLegacy = Get-AgentU -C @(0x62A5,0x544A)
+$script:SU_MNotReady = 'The three scores are not all filled in yet'
+$script:SU_MExtra = ' Extra metric lines in the file were ignored. Scoring still uses the three items.'
+$script:SU_MSettled = 'Score file settled: {0}  state: {1}  {2}'
+$script:SU_MNoReport = '*No report was found to score*'
+$script:SU_MFail = 'Failed to read the score file: {0}'
 
 
 function Get-AgentScoreFilePath {
@@ -82,10 +90,10 @@ function Resolve-AgentScoreLabelKey {
     if ([string]::IsNullOrWhiteSpace($t)) { return '' }
     $t = $t.Trim().TrimEnd([char[]]@([char]0xFF1A, [char]':')).Trim()
     $n = $t.ToLowerInvariant()
-    if ($t -eq $script:SU_LAcc -or $n -eq 'accuracy' -or $n -eq 'factual' -or $n -eq 'factual accuracy' -or $n -eq 's_accuracy') { return 'accuracy' }
-    if ($t -eq $script:SU_LUse -or $n -eq 'useful' -or $n -eq 'usefulness' -or $n -eq 's_useful') { return 'useful' }
-    if ($t -eq $script:SU_LGoal -or $t -eq $script:SU_LGoal2 -or $t -eq $script:SU_LGoal3 -or $n -eq 'goal' -or $n -eq 'goals' -or $n -eq 's_goal') { return 'goal' }
-    if ($t -eq $script:SU_LRep -or $n -eq 'report' -or $n -eq 'reportid' -or $n -eq 'report_id') { return 'report' }
+    if ($t -eq $script:SU_LAcc -or $t -eq $script:SU_LAccLegacy -or $n -eq 'accuracy' -or $n -eq 'factual' -or $n -eq 'factual accuracy' -or $n -eq 's_accuracy') { return 'accuracy' }
+    if ($t -eq $script:SU_LUse -or $t -eq $script:SU_LUseLegacy -or $n -eq 'useful' -or $n -eq 'usefulness' -or $n -eq 's_useful') { return 'useful' }
+    if ($t -eq $script:SU_LGoal -or $t -eq $script:SU_LGoalLegacy -or $t -eq $script:SU_LGoal2 -or $t -eq $script:SU_LGoal2Legacy -or $t -eq $script:SU_LGoal3 -or $t -eq $script:SU_LGoal3Legacy -or $n -eq 'goal' -or $n -eq 'goals' -or $n -eq 'goal understanding' -or $n -eq 's_goal') { return 'goal' }
+    if ($t -eq $script:SU_LRep -or $t -eq $script:SU_LRepLegacy -or $n -eq 'report' -or $n -eq 'reportid' -or $n -eq 'report_id') { return 'report' }
     return ''
 }
 

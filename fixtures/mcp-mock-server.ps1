@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
-# 本地 mock MCP 服务器：只用于 SelfTest。走 stdin/stdout 的 Content-Length 帧。
-# 不访问网络，不启动浏览器，不扫描真实 journal。
+# Local mock MCP server, used only by SelfTest. Speaks Content-Length frames on stdin/stdout.
+# Does not access the network, does not start a browser, and does not scan a real journal.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $WarningPreference = 'SilentlyContinue'

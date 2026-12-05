@@ -1,7 +1,7 @@
-# 关于世界的长期记忆
+# Long-term memory about the world
 
-本文件是模板示例。复制为 `world.md` 后由「更新世界观」维护。
+This file is a template example. Copy it to `world.md`. The "Update worldview" button maintains that copy.
 
-## 行事原则
+## Working principles
 
-（暂无足够依据）
+(Not enough evidence yet)

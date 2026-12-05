@@ -1,19 +1,19 @@
 ﻿#Requires -Version 5.1
-# 日报打分窗口：在报告结尾直接提交三项评分，不要求再去 scores 文件夹。
+# Daily-report score window. Submit the three scores at the end of the report. The scores folder is not required.
 
 function Get-AgentScoreWindowFooterText {
     $n = [Environment]::NewLine
     return @(
         ''
-        '## 评分入口'
+        '## Score entry'
         ''
-        '请在打分窗口底部对三项各打 1-5 整数，然后点「提交打分」。不必再到 scores 文件夹里打分。'
-        '也可在下面填好分数后保存本文件，监视会自动读取：'
-        '- 事实准确：'
-        '- 有用：'
-        '- 目标理解：'
+        'In the score window, enter an integer from 1 to 5 for each of the three items, then click Submit score. You do not need to score in the scores folder.'
+        'You can also fill in the scores below and save this file. Watch will read it automatically:'
+        '- Factual accuracy:'
+        '- Useful:'
+        '- Goal understanding:'
         ''
-        '正面条件（同时满足）：算术平均 >= 4，且每一项 >= 3。未评分不是差评。'
+        'Positive condition (all must hold): arithmetic mean >= 4, and every item >= 3. Leaving a report unscored is not a negative score.'
         ''
     ) -join $n
 }
@@ -24,11 +24,13 @@ function ConvertFrom-AgentReportScoreFields {
         ready    = $false
         scores   = $null
         reportId = 'latest'
-        message  = '尚未填齐三项评分'
+        message  = 'The three scores are not all filled in yet'
     }
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) { return $out }
     $raw = [System.IO.File]::ReadAllText($Path, (Get-AgentUtf8 -Bom))
-    $idx = $raw.IndexOf('## 评分入口')
+    # Also accept reports that still use the original Chinese heading.
+    $idx = $raw.IndexOf('## Score entry')
+    if ($idx -lt 0) { $idx = $raw.IndexOf('## 评分入口') }
     if ($idx -lt 0) { return $out }
     $section = $raw.Substring($idx)
     $map = @{}
@@ -109,12 +111,12 @@ function Invoke-AgentReportScoreFieldsIfChanged {
             at_utc    = (Get-AgentUtcNowString)
         }
         [System.IO.File]::WriteAllText($stampPath, ($obj | ConvertTo-Json -Compress), (Get-AgentUtf8 -Bom))
-        Write-AgentHost -Message ('报告结尾评分已结算：{0}  状态：{1}  {2}' -f $res.result, $res.state, $res.message)
+        Write-AgentHost -Message ('Score at the end of the report settled: {0}  state: {1}  {2}' -f $res.result, $res.state, $res.message)
         return [ordered]@{ skipped = $false; result = $res.result; state = $res.state; message = $res.message; report_id = $rid }
     } catch {
         $err = [string]$_.Exception.Message
-        if ($err -notlike '*找不到要评分的报告*') {
-            Write-AgentHost -Level 'WARN' -Message ('报告结尾评分读取失败：{0}' -f $err)
+        if ($err -notlike '*No report was found to score*') {
+            Write-AgentHost -Level 'WARN' -Message ('Failed to read the score at the end of the report: {0}' -f $err)
         }
         return [ordered]@{ skipped = $true; message = $err }
     }
@@ -124,7 +126,7 @@ function Start-AgentScoreWindowForReport {
     param([string]$ReportId = 'latest')
     if ([string]::IsNullOrWhiteSpace($ReportId)) { $ReportId = 'latest' }
     $agent = Join-Path $script:AgentRoot 'agent.ps1'
-    if (-not (Test-Path -LiteralPath $agent)) { throw ('找不到入口：{0}' -f $agent) }
+    if (-not (Test-Path -LiteralPath $agent)) { throw ('Entry script not found: {0}' -f $agent) }
     $arg = '-NoProfile -STA -ExecutionPolicy Bypass -File "{0}" -Command ScoreUi -ReportId "{1}"' -f $agent, $ReportId
     Start-Process -FilePath 'powershell.exe' -ArgumentList $arg -WorkingDirectory $script:AgentRoot -WindowStyle Normal | Out-Null
 }
@@ -135,18 +137,18 @@ function Show-AgentScoreWindow {
     Add-Type -AssemblyName System.Drawing | Out-Null
     try { [void][System.Windows.Forms.Application]::EnableVisualStyles() } catch { }
     $report = Get-LatestReportRecord -ReportId $ReportId
-    if ($null -eq $report) { throw '找不到要评分的报告。请先生成日报。' }
+    if ($null -eq $report) { throw 'No report was found to score. Generate a daily report first.' }
     $rid = [string](Get-AgentProperty -Object $report -Name 'report_id')
     $mdPath = [string](Get-AgentProperty -Object $report -Name 'markdown_path')
     $body = ''
     if (-not [string]::IsNullOrWhiteSpace($mdPath) -and (Test-Path -LiteralPath $mdPath)) {
         $body = [System.IO.File]::ReadAllText($mdPath, (Get-AgentUtf8 -Bom))
     }
-    $fontName = 'Microsoft YaHei UI'
-    try { $null = New-Object System.Drawing.Font($fontName, 10) } catch { $fontName = 'Microsoft YaHei' }
+    $fontName = 'Segoe UI'
+    try { $null = New-Object System.Drawing.Font($fontName, 10) } catch { $fontName = 'Microsoft YaHei UI' }
     $font = New-Object System.Drawing.Font($fontName, 10)
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = ('日报打分  {0}' -f $rid)
+    $form.Text = ('Score daily report  {0}' -f $rid)
     $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
     $form.Size = New-Object System.Drawing.Size(960, 760)
     $form.MinimumSize = New-Object System.Drawing.Size(640, 480)
@@ -167,12 +169,12 @@ function Show-AgentScoreWindow {
     $txt.HideSelection = $true
     $txt.TabStop = $false
     $hint = New-Object System.Windows.Forms.Label
-    $hint.Text = '请在下面给这份日报打分（每项 1-5），然后点「提交打分」。未评分不是差评。'
+    $hint.Text = 'Score this daily report below (1-5 for each item), then click Submit score. Leaving it unscored is not a negative score.'
     $hint.Location = New-Object System.Drawing.Point(16, 10)
     $hint.AutoSize = $true
     $boxes = New-Object System.Collections.Generic.List[object]
     $x = 16
-    foreach ($name in @('事实准确', '有用', '目标理解')) {
+    foreach ($name in @('Factual accuracy', 'Useful', 'Goal understanding')) {
         $lb = New-Object System.Windows.Forms.Label
         $lb.Text = $name
         $lb.Location = New-Object System.Drawing.Point($x, 42)
@@ -188,7 +190,7 @@ function Show-AgentScoreWindow {
         $x += 160
     }
     $btn = New-Object System.Windows.Forms.Button
-    $btn.Text = '提交打分'
+    $btn.Text = 'Submit score'
     $btn.Width = 140
     $btn.Height = 32
     $btn.Location = New-Object System.Drawing.Point(16, 108)
@@ -203,7 +205,7 @@ function Show-AgentScoreWindow {
         $vals = New-Object System.Collections.Generic.List[int]
         foreach ($cb in $c.Boxes) {
             if ([string]::IsNullOrWhiteSpace([string]$cb.SelectedItem)) {
-                $c.Status.Text = '请先把三项都选好（1-5）。'
+                $c.Status.Text = 'Choose all three items first (1-5).'
                 return
             }
             [void]$vals.Add([int]$cb.SelectedItem)
@@ -214,8 +216,8 @@ function Show-AgentScoreWindow {
             $arr = $vals.ToArray()
             $res = Invoke-AgentLocked -Script { Submit-AgentScore -ReportId $rid2 -Scores $arr }
             [void][System.Windows.Forms.MessageBox]::Show(
-                ('评分结果：{0}{1}状态：{2}{1}{3}' -f $res.result, [Environment]::NewLine, $res.state, $res.message),
-                '打分已提交',
+                ('Score result: {0}{1}State: {2}{1}{3}' -f $res.result, [Environment]::NewLine, $res.state, $res.message),
+                'Score submitted',
                 [System.Windows.Forms.MessageBoxButtons]::OK,
                 [System.Windows.Forms.MessageBoxIcon]::Information
             )
@@ -225,7 +227,7 @@ function Show-AgentScoreWindow {
             $c.Status.Text = [string]$_.Exception.Message
             [void][System.Windows.Forms.MessageBox]::Show(
                 [string]$_.Exception.Message,
-                '打分未提交',
+                'Score not submitted',
                 [System.Windows.Forms.MessageBoxButtons]::OK,
                 [System.Windows.Forms.MessageBoxIcon]::Warning
             )

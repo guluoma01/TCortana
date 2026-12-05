@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
-# stdio MCP 客户端：JSON-RPC 2.0 + MCP/LSP Content-Length 帧。
-# 默认关闭，不下载软件包，不访问网络。Start 不会自动拉起服务器。
-# 本地路径参数必须先通过 PathPolicy，不得把 MCP 当作白名单绕过手段。
+# stdio MCP client: JSON-RPC 2.0 with MCP/LSP Content-Length frames.
+# Off by default. Does not download packages and does not access the network. Start does not launch a server on its own.
+# Local path arguments must pass PathPolicy first. MCP must not be used to bypass the whitelist.
 
 function Get-AgentMcpConfig {
     $cfg = $script:AgentConfig
@@ -20,7 +20,7 @@ function Test-AgentMcpEnabled {
 }
 
 function Get-AgentMcpRefusalMessage {
-    return 'MCP 已关闭（mcp.enabled=false）。未启动任何 MCP 服务器。须先在测试中跑通并经批准后才可启用。'
+    return 'MCP is off (mcp.enabled=false). No MCP server was started. It may be enabled only after it passes tests and is approved.'
 }
 
 function Initialize-AgentMcpState {
@@ -85,17 +85,17 @@ function Read-AgentStreamBytes {
     while ($offset -lt $Count) {
         $remainTime = $TimeoutMs - [int]$sw.ElapsedMilliseconds
         if ($remainTime -le 0) {
-            throw 'MCP 读取超时'
+            throw 'MCP read timed out'
         }
         $remain = $Count - $offset
         $ar = $Stream.BeginRead($buf, $offset, $remain, $null, $null)
         $ok = $ar.AsyncWaitHandle.WaitOne($remainTime)
         if (-not $ok) {
-            throw 'MCP 读取超时'
+            throw 'MCP read timed out'
         }
         $n = $Stream.EndRead($ar)
         if ($n -le 0) {
-            throw 'MCP 连接已关闭'
+            throw 'MCP connection closed'
         }
         $offset += $n
     }
@@ -127,7 +127,7 @@ function Read-AgentMcpFrame {
         elseif ($b[0] -eq 13) { $state = 1 }
         else { $state = 0 }
         if ($header.Count -gt 65536) {
-            throw 'MCP 消息头过长'
+            throw 'MCP message header is too long'
         }
     }
     $headerText = ConvertTo-AgentMcpHeaderText -Bytes $header.ToArray()
@@ -139,10 +139,10 @@ function Read-AgentMcpFrame {
         }
     }
     if ($len -lt 0) {
-        throw 'MCP 消息缺少 Content-Length'
+        throw 'MCP message is missing Content-Length'
     }
     if ($len -gt 16777216) {
-        throw ('MCP 消息体过大：{0}' -f $len)
+        throw ('MCP message body is too large: {0}' -f $len)
     }
     $body = Read-AgentStreamBytes -Stream $Stream -Count $len -TimeoutMs $TimeoutMs
     $json = [System.Text.Encoding]::UTF8.GetString($body)
@@ -202,7 +202,7 @@ function Get-AgentLocalPathsFromMcpArguments {
             return
         }
         if ($rooted -and ($hasSep -or $isDrive)) {
-            # 避免把 http(s) URL 当成本地路径
+            # Do not treat an http(s) URL as a local path
             if ($Text -match '^[A-Za-z][A-Za-z0-9+.-]*://') { return }
             [void]$found.Add($Text)
         }
@@ -272,7 +272,7 @@ function Assert-AgentMcpToolPathsAuthorized {
             if (-not [string]::IsNullOrWhiteSpace($ToolName)) { $tn = $ToolName.ToLowerInvariant() }
             $meta = @('list_allowed_directories')
             if ($meta -contains $tn) { return }
-            throw ('拒绝未带明确本地路径的文件系统 MCP 工具调用：server={0} tool={1}' -f $ServerName, $ToolName)
+            throw ('Refused a filesystem MCP tool call that has no explicit local path: server={0} tool={1}' -f $ServerName, $ToolName)
         }
         return
     }
@@ -289,7 +289,7 @@ function Start-AgentMcpProcess {
         [string]$WorkingDirectory
     )
     if ([string]::IsNullOrWhiteSpace($Command)) {
-        throw 'MCP 服务器未配置 command'
+        throw 'MCP server has no command configured'
     }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Command
@@ -307,16 +307,16 @@ function Start-AgentMcpProcess {
     }
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
-    # Windows PowerShell 5.1 的 Process.StandardInput 会按 [Console]::InputEncoding 包一层 StreamWriter；
-    # 若该编码带 UTF-8 BOM，访问 BaseStream 时可能先往子进程 stdin 写出 EF BB BF，导致握手失败。
+    # Windows PowerShell 5.1 wraps Process.StandardInput in a StreamWriter that uses [Console]::InputEncoding.
+    # If that encoding includes a UTF-8 BOM, touching BaseStream can write EF BB BF to the child stdin first and the handshake fails.
     $oldIn = [Console]::InputEncoding
     try {
         [Console]::InputEncoding = $noBom
         $started = $proc.Start()
         if (-not $started) {
-            throw ('无法启动 MCP 进程：{0}' -f $Command)
+            throw ('Could not start the MCP process: {0}' -f $Command)
         }
-        # 在恢复控制台编码前先拿到 stdin/stdout 包装器，避免之后再写出 BOM。
+        # Take the stdin and stdout wrappers before restoring the console encoding, so a BOM is not written afterward.
         [void]$proc.StandardInput
         [void]$proc.StandardOutput
     } finally {
@@ -381,7 +381,7 @@ function Invoke-AgentMcpRpc {
     )
     $proc = $Session.Process
     if ($null -eq $proc -or $proc.HasExited) {
-        throw ('MCP 进程已退出：{0}' -f $Session.Name)
+        throw ('MCP process has exited: {0}' -f $Session.Name)
     }
     $msg = [ordered]@{
         jsonrpc = '2.0'
@@ -403,12 +403,12 @@ function Invoke-AgentMcpRpc {
     while ($true) {
         $remain = $TimeoutMs - [int]$deadline.ElapsedMilliseconds
         if ($remain -le 0) {
-            throw ('MCP 等待响应超时：method={0} id={1}' -f $Method, $id)
+            throw ('MCP timed out waiting for a response: method={0} id={1}' -f $Method, $id)
         }
         $resp = Read-AgentMcpFrame -Stream $Session.Stdout -TimeoutMs $remain
         $respId = Get-AgentProperty -Object $resp -Name 'id' -Default $null
         if ($null -eq $respId) {
-            # 通知或服务端请求，自测与本客户端忽略
+            # A notification or a server request. Self-test and this client ignore it.
             continue
         }
         if ([string]$respId -ne [string]$id) {
@@ -416,9 +416,9 @@ function Invoke-AgentMcpRpc {
         }
         $err = Get-AgentProperty -Object $resp -Name 'error' -Default $null
         if ($null -ne $err) {
-            $em = [string](Get-AgentProperty -Object $err -Name 'message' -Default 'MCP 错误')
+            $em = [string](Get-AgentProperty -Object $err -Name 'message' -Default 'MCP error')
             $ec = Get-AgentProperty -Object $err -Name 'code' -Default $null
-            throw ('MCP 错误 method={0} code={1} message={2}' -f $Method, $ec, $em)
+            throw ('MCP error method={0} code={1} message={2}' -f $Method, $ec, $em)
         }
         return (Get-AgentProperty -Object $resp -Name 'result' -Default $null)
     }
@@ -451,7 +451,7 @@ function Get-AgentMcpTools {
     $guard = 0
     do {
         $guard++
-        if ($guard -gt 20) { throw 'MCP tools/list 分页过多' }
+        if ($guard -gt 20) { throw 'MCP tools/list returned too many pages' }
         $params = [ordered]@{}
         if (-not [string]::IsNullOrWhiteSpace([string]$cursor)) {
             $params['cursor'] = $cursor
@@ -474,7 +474,7 @@ function Invoke-AgentMcpTool {
         [int]$TimeoutMs = 20000
     )
     if ([string]::IsNullOrWhiteSpace($ToolName)) {
-        throw 'tools/call 需要工具名'
+        throw 'tools/call requires a tool name'
     }
     Assert-AgentMcpToolPathsAuthorized -Arguments $Arguments -ServerName ([string]$Session.Name) -ToolName $ToolName
     $params = [ordered]@{
@@ -497,7 +497,7 @@ function Start-AgentMcpSession {
         throw (Get-AgentMcpRefusalMessage)
     }
     Initialize-AgentMcpState
-    if ([string]::IsNullOrWhiteSpace($Name)) { throw 'MCP 服务器需要 name' }
+    if ([string]::IsNullOrWhiteSpace($Name)) { throw 'MCP server requires a name' }
     if ($script:AgentMcpSessions.ContainsKey($Name)) {
         Stop-AgentMcpSession -Name $Name
     }
@@ -515,7 +515,7 @@ function Start-AgentMcpSession {
                 if ($proc.HasExited) {
                     $errText = ''
                     try { $errText = $proc.StandardError.ReadToEnd() } catch { }
-                    $detail = '{0}（进程已退出 code={1} stderr={2}）' -f $detail, $proc.ExitCode, $errText
+                    $detail = '{0} (process exited code={1} stderr={2})' -f $detail, $proc.ExitCode, $errText
                 }
             } catch { }
             try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
@@ -555,12 +555,12 @@ function Get-AgentMcpStatusView {
             command = [string](Get-AgentProperty -Object $s -Name 'command' -Default '')
         })
     }
-    $msg = 'MCP 已关闭，未启动任何服务器。'
+    $msg = 'MCP is off. No server was started.'
     if ($mcp.enabled) {
-        $msg = 'MCP 已在配置中打开，但默认 Start 不会自动拉起服务器；请使用显式命令。'
+        $msg = 'MCP is enabled in config, but Start does not launch a server by default. Use an explicit command.'
     }
     if ($running.Count -gt 0) {
-        $msg = 'MCP 会话已存在。'
+        $msg = 'An MCP session already exists.'
     }
     return [ordered]@{
         enabled = [bool]$mcp.enabled
@@ -591,10 +591,10 @@ function Invoke-AgentMcpListCommand {
     }
     Initialize-AgentMcpState
     if ([string]::IsNullOrWhiteSpace($Name)) {
-        throw 'McpList 需要已启动的服务器名（-Name）。默认不会自动启动配置中的服务器。'
+        throw 'McpList requires the name of a server that is already started (-Name). Configured servers are not started automatically.'
     }
     if (-not $script:AgentMcpSessions.ContainsKey($Name)) {
-        throw ('MCP 服务器未启动：{0}。请先显式启动，Start 不会自动拉起。' -f $Name)
+        throw ('MCP server is not started: {0}. Start it explicitly first. Start does not launch it on its own.' -f $Name)
     }
     $sess = $script:AgentMcpSessions[$Name]
     return (Get-AgentMcpTools -Session $sess)

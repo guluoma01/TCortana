@@ -1,12 +1,12 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  每月最后一天的体态评分（智谱 GLM-4.6V-Flash），由 Watch 循环自行触发。
+  Posture score on the last day of each month (Zhipu GLM-4.6V-Flash), triggered by the Watch loop itself.
 .DESCRIPTION
-  只扫描配置的本地照片目录，将 jpg/png/jpeg 以 Base64 发给智谱开放平台。
-  照片流量只走该接口，不发给 DeepSeek，也不开启 image_content_api_consent。
-  不把密钥、原始 Base64 或图片正文写入日志、状态或报告。
-  评分是基于照片的视觉意见，不是医学判断。
+  Only the configured local photo directory is scanned. jpg, png, and jpeg files are sent as Base64 to the Zhipu open platform.
+  Photo traffic goes only to that endpoint. It is not sent to DeepSeek, and image_content_api_consent is not turned on.
+  Keys, raw Base64, and image body bytes are not written to logs, state, or reports.
+  The score is a visual opinion based on the photos, not a medical judgment.
 #>
 
 function Get-ZhipuUtf8 {
@@ -35,7 +35,7 @@ function Get-ZhipuSecretsFilePath {
 }
 
 function Get-ZhipuKeyValue {
-    # 仅在即将发起真实请求的受控路径中使用；禁止写入日志或返回给调用方。
+    # Used only on the controlled path that is about to send a real request. Must not be written to logs or returned to the caller.
     $path = Get-ZhipuSecretsFilePath
     if (Test-Path -LiteralPath $path) {
         $text = [System.IO.File]::ReadAllText($path, (Get-ZhipuUtf8)).Trim()
@@ -314,7 +314,7 @@ function Get-AgentImagePixelSize {
         $img = [System.Drawing.Image]::FromStream($fs, $false, $false)
         return [ordered]@{ ok = $true; width = [int]$img.Width; height = [int]$img.Height; reason = '' }
     } catch {
-        return [ordered]@{ ok = $false; width = 0; height = 0; reason = '无法读取图片尺寸' }
+        return [ordered]@{ ok = $false; width = 0; height = 0; reason = 'Could not read image dimensions' }
     } finally {
         if ($null -ne $img) { $img.Dispose() }
         if ($null -ne $fs) { $fs.Dispose() }
@@ -333,11 +333,11 @@ function Get-AgentPhotoScoreCandidates {
         $mime = Get-AgentPhotoMime -PathText $f.FullName
         if ($null -eq $mime) { continue }
         if ($f.Length -gt 5MB) {
-            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = '超过 5MB' })
+            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = 'Over 5MB' })
             continue
         }
         if ($f.Length -le 0) {
-            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = '空文件' })
+            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = 'Empty file' })
             continue
         }
         $sz = Get-AgentImagePixelSize -PathText $f.FullName
@@ -346,11 +346,11 @@ function Get-AgentPhotoScoreCandidates {
             continue
         }
         if ([int]$sz.width -gt 6000 -or [int]$sz.height -gt 6000) {
-            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = ('像素超过 6000x6000（{0}x{1}）' -f $sz.width, $sz.height) })
+            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = ('Pixels exceed 6000x6000 ({0}x{1})' -f $sz.width, $sz.height) })
             continue
         }
         if ($list.Count -ge $MaxImages) {
-            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = ('超过单次上限 {0} 张' -f $MaxImages) })
+            [void]$skipped.Add([ordered]@{ name = $f.Name; reason = ('Over the per-run limit of {0} photos' -f $MaxImages) })
             continue
         }
         [void]$list.Add([ordered]@{
@@ -389,7 +389,7 @@ function New-ZhipuVisionBody {
     foreach ($img in @($Images)) {
         $b64 = [string](Get-AgentProperty -Object $img -Name 'b64' -Default '')
         if ([string]::IsNullOrWhiteSpace($b64)) { continue }
-        # 官方说明 url 可以是原始 Base64；这里用 data URI 标明类型，仍不是公开网址。
+        # The official docs say url may be raw Base64. A data URI is used here to mark the type. It is still not a public URL.
         $mime = [string](Get-AgentProperty -Object $img -Name 'mime' -Default 'image/jpeg')
         $url = ('data:{0};base64,{1}' -f $mime, $b64)
         [void]$parts.Add(('{{"type":"image_url","image_url":{{"url":"{0}"}}}}' -f $url))
@@ -400,13 +400,13 @@ function New-ZhipuVisionBody {
 }
 
 function Get-AgentPhotoScorePrompt {
-    return '请根据这些体态或身材照片，给出视觉层面的体态与身材观感评分（1到10分，可带一位小数），并给出简短、可执行的健身与体态建议。这是基于照片的视觉意见，不是医学诊断或健康结论。请用中文回答，结构如下：1. 综合评分：x/10；2. 观感简述；3. 健身与体态建议（3到6条）。不要复述或回显任何图片编码、密钥或文件路径。'
+    return 'From these posture or physique photos, give a visual impression score for posture and physique (1 to 10, one decimal place allowed) and short, actionable fitness and posture suggestions. This is a visual opinion based on the photos, not a medical diagnosis or a health conclusion. Answer in English, using this structure: 1. Overall score: x/10; 2. Short impression; 3. Fitness and posture suggestions (3 to 6 items). Do not repeat or echo any image encoding, key, or file path.'
 }
 
 function Invoke-ZhipuVisionHttpPost {
     param([string]$Endpoint, [string]$BodyJson, [int]$TimeoutSeconds = 180)
     $key = Get-ZhipuKeyValue
-    if ([string]::IsNullOrWhiteSpace($key)) { throw '密钥不可用。' }
+    if ([string]::IsNullOrWhiteSpace($key)) { throw 'API key is unavailable.' }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     } catch { }
@@ -504,41 +504,41 @@ function Write-AgentPhotoScoreReport {
         $nm = [string](Get-AgentProperty -Object $p -Name 'name' -Default '')
         $w = [string](Get-AgentProperty -Object $p -Name 'width' -Default '')
         $h = [string](Get-AgentProperty -Object $p -Name 'height' -Default '')
-        [void]$photoLines.Add(('- {0}（{1}x{2}）' -f $nm, $w, $h))
+        [void]$photoLines.Add(('- {0} ({1}x{2})' -f $nm, $w, $h))
     }
-    if ($photoLines.Count -eq 0) { [void]$photoLines.Add('- （无）') }
+    if ($photoLines.Count -eq 0) { [void]$photoLines.Add('- (none)') }
     $skipLines = New-Object System.Collections.Generic.List[string]
     foreach ($s in @($Skipped)) {
-        [void]$skipLines.Add(('- {0}：{1}' -f [string](Get-AgentProperty -Object $s -Name 'name' -Default ''), [string](Get-AgentProperty -Object $s -Name 'reason' -Default '')))
+        [void]$skipLines.Add(('- {0}: {1}' -f [string](Get-AgentProperty -Object $s -Name 'name' -Default ''), [string](Get-AgentProperty -Object $s -Name 'reason' -Default '')))
     }
-    if ($skipLines.Count -eq 0) { [void]$skipLines.Add('- （无）') }
-    $kind = '定时'
-    if ($CatchUp) { $kind = '补做' }
+    if ($skipLines.Count -eq 0) { [void]$skipLines.Add('- (none)') }
+    $kind = 'Scheduled'
+    if ($CatchUp) { $kind = 'Catch-up' }
     $safeBody = Protect-ZhipuText -Text $BodyText
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine('# 月度体态评分（视觉意见，非医学判断）')
+    [void]$sb.AppendLine('# Monthly posture score (visual opinion, not a medical judgment)')
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine(('- 月份：{0}' -f $YearMonth))
-    [void]$sb.AppendLine(('- 生成时间：{0}（Asia/Shanghai）' -f $At.ToString('yyyy-MM-dd HH:mm')))
-    [void]$sb.AppendLine(('- 类型：{0}' -f $kind))
-    [void]$sb.AppendLine(('- 状态：{0}' -f $Status))
-    [void]$sb.AppendLine(('- 模型：{0}' -f $Model))
-    [void]$sb.AppendLine(('- 照片目录：{0}' -f $Directory))
-    [void]$sb.AppendLine(('- 采用照片：{0} 张' -f $n))
+    [void]$sb.AppendLine(('- Month: {0}' -f $YearMonth))
+    [void]$sb.AppendLine(('- Generated: {0} (Asia/Shanghai)' -f $At.ToString('yyyy-MM-dd HH:mm')))
+    [void]$sb.AppendLine(('- Kind: {0}' -f $kind))
+    [void]$sb.AppendLine(('- Status: {0}' -f $Status))
+    [void]$sb.AppendLine(('- Model: {0}' -f $Model))
+    [void]$sb.AppendLine(('- Photo directory: {0}' -f $Directory))
+    [void]$sb.AppendLine(('- Photos used: {0}' -f $n))
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('## 采用的照片')
+    [void]$sb.AppendLine('## Photos used')
     [void]$sb.AppendLine(($photoLines -join [Environment]::NewLine))
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('## 跳过的文件')
+    [void]$sb.AppendLine('## Skipped files')
     [void]$sb.AppendLine(($skipLines -join [Environment]::NewLine))
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('## 评分与建议')
+    [void]$sb.AppendLine('## Score and suggestions')
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine($safeBody)
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('## 说明')
+    [void]$sb.AppendLine('## Notes')
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('本报告只基于本地照片的视觉观感，不是医疗诊断或健康结论。照片仅发送至智谱开放平台所选接口（GLM-4.6V-Flash），未发送至 DeepSeek 或其他云服务。报告中不含密钥或图片编码。')
+    [void]$sb.AppendLine('This report is based only on the visual impression of local photos. It is not a medical diagnosis or a health conclusion. Photos are sent only to the selected Zhipu open-platform endpoint (GLM-4.6V-Flash). They are not sent to DeepSeek or any other cloud service. The report contains no key and no image encoding.')
     [System.IO.File]::WriteAllText($path, $sb.ToString(), (Get-ZhipuUtf8 -Bom))
     return $path
 }
@@ -566,10 +566,10 @@ function Invoke-AgentPhotoScoreRun {
     }
 
     if (-not (Test-ZhipuKeyPresent)) {
-        $msg = '未找到智谱密钥文件 secrets\ZHIPU_API_KEY，未调用接口。'
+        $msg = 'Zhipu key file secrets\ZHIPU_API_KEY was not found. The API was not called.'
         $rep = Write-AgentPhotoScoreReport -YearMonth $YearMonth -Status 'skipped_no_key' -BodyText $msg -Photos @() -Skipped @() -Directory $dir -Model $model -CatchUp:$CatchUp -At $At
         Save-AgentPhotoScoreStamp -YearMonth $YearMonth -Status 'skipped_no_key' -ReportPath $rep -PhotoCount 0 -Note $msg -Completed -At $At
-        Write-AgentHost -Level 'WARN' -Message ('月度体态评分已跳过（无密钥）：{0}' -f $rep)
+        Write-AgentHost -Level 'WARN' -Message ('Monthly posture score skipped (no key): {0}' -f $rep)
         return [ordered]@{ ok = $false; sent = $false; status = 'skipped_no_key'; report_path = $rep; month = $YearMonth }
     }
 
@@ -577,10 +577,10 @@ function Invoke-AgentPhotoScoreRun {
     $photos = @($found.photos)
     $skipped = @($found.skipped)
     if ($photos.Count -eq 0) {
-        $msg = '照片目录为空，或没有符合要求的 jpg/png/jpeg（单张需小于 5MB，边长不超过 6000 像素）。未调用接口。'
+        $msg = 'The photo directory is empty, or it has no jpg, png, or jpeg that meets the rules (each file must be under 5MB, and neither side may exceed 6000 pixels). The API was not called.'
         $rep = Write-AgentPhotoScoreReport -YearMonth $YearMonth -Status 'skipped_empty' -BodyText $msg -Photos @() -Skipped $skipped -Directory $dir -Model $model -CatchUp:$CatchUp -At $At
         Save-AgentPhotoScoreStamp -YearMonth $YearMonth -Status 'skipped_empty' -ReportPath $rep -PhotoCount 0 -Note $msg -Completed -At $At
-        Write-AgentHost -Message ('月度体态评分已跳过（无可用照片）：{0}' -f $rep)
+        Write-AgentHost -Message ('Monthly posture score skipped (no usable photos): {0}' -f $rep)
         return [ordered]@{ ok = $false; sent = $false; status = 'skipped_empty'; report_path = $rep; month = $YearMonth }
     }
 
@@ -597,18 +597,18 @@ function Invoke-AgentPhotoScoreRun {
         $content = Protect-ZhipuText -Text (Get-ZhipuChatContent -RawJson $raw)
         $raw = $null
         if ([string]::IsNullOrWhiteSpace($content)) {
-            $content = '已收到响应，但未能解析出文本内容。'
+            $content = 'A response was received, but no text content could be parsed.'
         }
         $rep = Write-AgentPhotoScoreReport -YearMonth $YearMonth -Status 'ok' -BodyText $content -Photos $photos -Skipped $skipped -Directory $dir -Model $model -CatchUp:$CatchUp -At $At
         Save-AgentPhotoScoreStamp -YearMonth $YearMonth -Status 'ok' -ReportPath $rep -PhotoCount $photos.Count -Note 'ok' -Completed -At $At
-        Write-AgentHost -Message ('月度体态评分已写入：{0}' -f $rep)
+        Write-AgentHost -Message ('Monthly posture score written: {0}' -f $rep)
         return [ordered]@{ ok = $true; sent = $true; status = 'ok'; report_path = $rep; month = $YearMonth }
     } catch {
         $err = Protect-ZhipuText -Text $_.Exception.Message
-        if ([string]::IsNullOrWhiteSpace($err)) { $err = '调用失败。' }
-        $rep = Write-AgentPhotoScoreReport -YearMonth $YearMonth -Status 'error' -BodyText ('接口调用失败：{0}' -f $err) -Photos $photos -Skipped $skipped -Directory $dir -Model $model -CatchUp:$CatchUp -At $At
+        if ([string]::IsNullOrWhiteSpace($err)) { $err = 'Call failed.' }
+        $rep = Write-AgentPhotoScoreReport -YearMonth $YearMonth -Status 'error' -BodyText ('API call failed: {0}' -f $err) -Photos $photos -Skipped $skipped -Directory $dir -Model $model -CatchUp:$CatchUp -At $At
         Save-AgentPhotoScoreStamp -YearMonth $YearMonth -Status 'error' -ReportPath $rep -PhotoCount $photos.Count -Note $err -At $At
-        Write-AgentHost -Level 'WARN' -Message ('月度体态评分失败：{0}' -f $err)
+        Write-AgentHost -Level 'WARN' -Message ('Monthly posture score failed: {0}' -f $err)
         return [ordered]@{ ok = $false; sent = $true; status = 'error'; report_path = $rep; month = $YearMonth; message = $err }
     } finally {
         $payload = $null
@@ -625,7 +625,7 @@ function Invoke-AgentPhotoScoreIfDue {
     $mins = (($now.Hour * 60) + $now.Minute)
     $slot = Get-AgentPhotoScoreSlotMinutes
 
-    # 若上个月最后一天电脑没开，进入新月后在 Watch 启动/循环中补做一次。
+    # If the computer was off on the last day of last month, catch up once after the new month begins, during Watch startup or the loop.
     if (-not [string]::IsNullOrWhiteSpace($prevMonth) -and -not (Test-AgentPhotoScoreMonthDone -YearMonth $prevMonth)) {
         if (-not (Test-AgentPhotoScoreRecentlyAttempted -YearMonth $prevMonth -CooldownMinutes 60)) {
             $r = Invoke-AgentPhotoScoreRun -YearMonth $prevMonth -CatchUp -At $now
@@ -649,15 +649,15 @@ function Invoke-AgentPhotoScoreSelfCheck {
     $last = [datetime]'2026-11-30'
     $notLast = [datetime]'2026-11-27'
     $first = [datetime]'2026-12-01'
-    if (-not (Test-AgentIsLastDayOfMonth -LocalDate $last)) { [void]$fails.Add('11-30 应被视为月末') }
-    if (Test-AgentIsLastDayOfMonth -LocalDate $notLast) { [void]$fails.Add('11-27 不应被视为月末') }
-    if (Test-AgentIsLastDayOfMonth -LocalDate $first) { [void]$fails.Add('12-01 不应被视为月末') }
+    if (-not (Test-AgentIsLastDayOfMonth -LocalDate $last)) { [void]$fails.Add('11-30 should be treated as the last day of the month') }
+    if (Test-AgentIsLastDayOfMonth -LocalDate $notLast) { [void]$fails.Add('11-27 should not be treated as the last day of the month') }
+    if (Test-AgentIsLastDayOfMonth -LocalDate $first) { [void]$fails.Add('12-01 should not be treated as the last day of the month') }
     $ym = Get-AgentYearMonthKey -LocalDate $last
-    if ($ym -ne '2026-11') { [void]$fails.Add('月份键应为 2026-11') }
+    if ($ym -ne '2026-11') { [void]$fails.Add('Month key should be 2026-11') }
     $pm = Get-AgentPreviousYearMonthKey -LocalDate $first
-    if ($pm -ne '2026-11') { [void]$fails.Add('12-01 的上一月应为 2026-11') }
+    if ($pm -ne '2026-11') { [void]$fails.Add('The previous month of 12-01 should be 2026-11') }
     $slot = Get-AgentPhotoScoreSlotMinutes
-    if ($slot -ne 1365) { [void]$fails.Add(('默认档位应为 22:45，实际分钟={0}' -f $slot)) }
+    if ($slot -ne 1365) { [void]$fails.Add(('Default slot should be 22:45, actual minutes={0}' -f $slot)) }
 
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('photo-score-selfcheck-' + [guid]::NewGuid().ToString('n'))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
@@ -666,30 +666,30 @@ function Invoke-AgentPhotoScoreSelfCheck {
     try {
         $script:AgentDataDir = $tmp
         $empty = Get-AgentPhotoScoreCandidates -Directory $tmp -MaxImages 8
-        if (@($empty.photos).Count -ne 0) { [void]$fails.Add('空目录不应得到照片') }
-        # 1x1 PNG，用于校验扫描，不发送网络请求。
+        if (@($empty.photos).Count -ne 0) { [void]$fails.Add('An empty directory should not yield photos') }
+        # 1x1 PNG, used to check scanning. No network request is sent.
         $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
         $pngPath = Join-Path $tmp 'tiny.png'
         [System.IO.File]::WriteAllBytes($pngPath, $png)
         $found = Get-AgentPhotoScoreCandidates -Directory $tmp -MaxImages 8
-        if (@($found.photos).Count -ne 1) { [void]$fails.Add('应扫描到 1 张 png') }
+        if (@($found.photos).Count -ne 1) { [void]$fails.Add('Expected to scan 1 png') }
         else {
             $one = @($found.photos)[0]
-            if ([int]$one.width -ne 1 -or [int]$one.height -ne 1) { [void]$fails.Add('1x1 png 尺寸读取失败') }
+            if ([int]$one.width -ne 1 -or [int]$one.height -ne 1) { [void]$fails.Add('Failed to read the size of the 1x1 png') }
         }
         $txtPath = Join-Path $tmp 'note.txt'
         [System.IO.File]::WriteAllText($txtPath, 'not an image')
         $found2 = Get-AgentPhotoScoreCandidates -Directory $tmp -MaxImages 8
-        if (@($found2.photos).Count -ne 1) { [void]$fails.Add('非图片文件不应被当作照片') }
+        if (@($found2.photos).Count -ne 1) { [void]$fails.Add('A non-image file should not be treated as a photo') }
 
         Save-AgentPhotoScoreStamp -YearMonth '2026-11' -Status 'skipped_empty' -ReportPath 'x.md' -PhotoCount 0 -Note 'selfcheck' -Completed -At $last
-        if (-not (Test-AgentPhotoScoreMonthDone -YearMonth '2026-11')) { [void]$fails.Add('写入戳记后应视为本月已完成') }
-        if (Test-AgentPhotoScoreMonthDone -YearMonth '2026-12') { [void]$fails.Add('不应把未完成的月份标成已完成') }
+        if (-not (Test-AgentPhotoScoreMonthDone -YearMonth '2026-11')) { [void]$fails.Add('After the stamp is written, this month should be treated as done') }
+        if (Test-AgentPhotoScoreMonthDone -YearMonth '2026-12') { [void]$fails.Add('A month that is not done should not be marked done') }
         $stampPath = Get-AgentPhotoScoreStampPath
         if (Test-Path -LiteralPath $stampPath) {
             $stampText = [System.IO.File]::ReadAllText($stampPath, (Get-ZhipuUtf8))
             if ($stampText -match '(?i)Bearer|data:image|ZHIPU_API_KEY\s*[=:]') {
-                [void]$fails.Add('戳记文件疑似含敏感内容')
+                [void]$fails.Add('Stamp file appears to contain sensitive content')
             }
         }
     } finally {

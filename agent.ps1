@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  本地智能体 v1 的命令行入口。
+  Command-line entry for the local agent v1.
 .DESCRIPTION
-  加载 lib 模块，支持 Help / Start / Status / Score / Wake / SelfTest 等。
-  Start 不会开启持续监视，也不会启用 DeepSeek。
+  Loads the lib modules. Supports Help, Start, Status, Score, Wake, SelfTest, and the other commands.
+  Start does not turn on continuous watch and does not enable DeepSeek.
 #>
 [CmdletBinding()]
 param(
@@ -29,7 +29,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# 使用 $PSScriptRoot，避免 Windows PowerShell 5.1 中 Split-Path -LiteralPath -Parent 的参数集问题。
+# Use $PSScriptRoot. Windows PowerShell 5.1 has a parameter-set problem with Split-Path -LiteralPath -Parent.
 $script:AgentRoot = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($script:AgentRoot)) {
     $script:AgentRoot = (Get-Location).Path
@@ -61,16 +61,16 @@ $libOrder = @(
 foreach ($name in $libOrder) {
     $path = Join-Path $libDir $name
     if (-not (Test-Path -LiteralPath $path)) {
-        throw ('缺少模块：{0}' -f $path)
+        throw ('Missing module: {0}' -f $path)
     }
     . $path
 }
 
 function Show-AgentHelp {
     Write-Host @'
-本地智能体 v1
+TCortana v1
 
-用法（只改这一次进程的执行策略）：
+Usage (this changes the execution policy for this process only):
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Help
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Start
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Status
@@ -81,23 +81,23 @@ function Show-AgentHelp {
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Wake
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Panel
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory -Topic 习惯
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory -Topic Habits
   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory -Kind world
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory -Kind world -Topic 行事原则
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\agent.ps1 -Command Memory -Kind world -Topic "Working principles"
 
-命令：Help, Init, Start, Status, Observe, Watch, Once, Report, GenerateReport, OpenReportAtLogon, Score, ScoreUi, Remember, Query, Correct, Memory, Pause, Resume, Wake, SelfTest, DeepSeekStatus, McpStatus, McpList, Panel
+Commands: Help, Init, Start, Status, Observe, Watch, Once, Report, GenerateReport, OpenReportAtLogon, Score, ScoreUi, Remember, Query, Correct, Memory, Pause, Resume, Wake, SelfTest, DeepSeekStatus, McpStatus, McpList, Panel
 
-Start：如需要则初始化，然后显示状态。不会启动 Watch，也不会调用 DeepSeek，也不会启动 MCP 服务器。
-Watch：仅在你明确手动运行时前台采样，用 Ctrl+C 或 q 结束。不要让它在后台一直开着。
-Once：按 config.json 里的固定时刻做一次到期工作（长期记忆、世界观长文、到期的照片评分）后退出，不生成日报，不循环、不常驻。日报只通过 GenerateReport（桌面按钮）生成。计划任务只应调用 Once。
-Panel：打开四个按钮的按需窗口（生成报告、更新个人长期记忆、更新世界观、生成身材管理报告）。只在点击按钮时工作，关闭窗口即退出。不启动 Watch，不注册计划任务。
-GenerateReport：在 DeepSeek 可用时段分析并生成当天 AI 日报，然后打开。具体可用时段以 config.json 的 schedule.deepseek_call_windows 为准（示例见 config.example.json）；时段外只提示并可选打开已有日报，不用本地拼凑代替。桌面按钮调用此命令，一次运行后退出。
-OpenReportAtLogon：开机时一次性打开昨天或最近的日报后退出，不生成报告，不循环。仅供开机计划任务使用。
-SelfTest：只用临时目录和合成夹具，不扫描真实 journal，不访问网络，不启动真实 MCP 服务器，也不打印密钥。
-DeepSeekStatus：查看适配器门槛（启用、窗口、是否具备密钥），不打印密钥，本身不发请求。
-McpStatus / McpList：查看 MCP 状态或已启动服务器的工具列表。mcp.enabled 必须保持 false，关闭时拒绝或空操作，不会拉起服务器。
+Start: initialize if needed, then show status. It does not start Watch, call DeepSeek, or start an MCP server.
+Watch: foreground sampling only when you run it yourself. Stop it with Ctrl+C or q. Do not leave it running in the background.
+Once: do the work that is due at the fixed times in config.json (long-term memory, the worldview essay, and a photo score that is due), then exit. It does not generate a daily report and it does not loop or stay resident. Daily reports are generated only by GenerateReport (the desktop button). A scheduled task should call Once only.
+Panel: open the on-demand window with four buttons (Generate report, Update personal long-term memory, Update worldview, Generate body-management report). Work runs only when you click a button. Closing the window exits. It does not start Watch and it does not register a scheduled task.
+GenerateReport: during a DeepSeek window, analyze and generate today's AI daily report, then open it. The windows are schedule.deepseek_call_windows in config.json (see config.example.json for an example). Outside a window it only prompts, and can optionally open an existing report. It will not substitute a locally assembled report. The desktop button calls this command. One run, then exit.
+OpenReportAtLogon: at sign-in, open yesterday's report or the most recent one, then exit. It does not generate a report and it does not loop. For the sign-in scheduled task only.
+SelfTest: uses a temp directory and synthetic fixtures only. It does not scan a real journal, reach the network, start a real MCP server, or print a secret.
+DeepSeekStatus: show the adapter gates (enabled, window, whether a key is present). It does not print the key and it does not send a request.
+McpStatus / McpList: show MCP status, or the tool list of a server that is already running. mcp.enabled must stay false. While it is off, these commands refuse or no-op and do not start a server.
 
-个人日志、工作笔记与窗口标题采集以本目录的 config.json 为准（config.example.json 仍是更安全的默认关闭模板）。MCP 保持关闭。日常计划任务使用 Once，不在开机后持续运行 Watch。
+Personal journal, work notes, and window-title capture follow config.json in this directory (config.example.json is still the safer template, with those features off). MCP stays off. The everyday scheduled task uses Once. It does not keep Watch running after sign-in.
 '@
 }
 
@@ -124,7 +124,7 @@ function Invoke-AgentStart {
         Initialize-AgentData -Whitelist $Whitelist
     }
     $view = Get-AgentStatusView
-    Write-AgentHost -Message '程序已启动。未开启持续监视，也未启动 MCP 服务器。DeepSeek 是否可调用见当前配置与空闲窗口，Start 本身不会发请求。'
+    Write-AgentHost -Message 'Started. Continuous watch is off and no MCP server was started. Whether DeepSeek may be called depends on the current config and the idle windows. Start itself sends no request.'
     Write-Host ('  state  : {0}' -f $view.state)
     Write-Host ('  epoch  : {0}' -f $view.epoch)
     Write-Host ('  data   : {0}' -f $view.data_dir)
@@ -139,10 +139,10 @@ function Invoke-AgentGenerateReportCommand {
         $inWindow = [bool](Test-AgentInDeepSeekCallWindow)
     }
     if (-not $inWindow) {
-        $msg = "现在不在 DeepSeek 可用时段，无法分析并生成日报。`r`n`r`n可用时段以本机 config.json 中 schedule.deepseek_call_windows 为准（时区见 schedule.timezone）。`r`n请在配置的时段再双击这个按钮。不会改用本地拼凑报告代替。`r`n`r`n要先打开已有的最近一份日报吗？"
+        $msg = "This is outside the DeepSeek window, so the daily report cannot be analyzed or generated.`r`n`r`nThe allowed windows are schedule.deepseek_call_windows in this machine's config.json (time zone: schedule.timezone).`r`nDouble-click this button again during a configured window. A locally assembled report will not be used instead.`r`n`r`nOpen the most recent existing daily report first?"
         $choice = [System.Windows.Forms.MessageBox]::Show(
             $msg,
-            '生成并打开日报',
+            'Generate and open daily report',
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Information
         )
@@ -151,8 +151,8 @@ function Invoke-AgentGenerateReportCommand {
                 Start-AgentScoreWindowForReport -ReportId 'latest'
             } catch {
                 [void][System.Windows.Forms.MessageBox]::Show(
-                    '没有找到已有日报。请在可用时段再生成。',
-                    '生成并打开日报',
+                    'No existing daily report was found. Generate one during an allowed window.',
+                    'Generate and open daily report',
                     [System.Windows.Forms.MessageBoxButtons]::OK,
                     [System.Windows.Forms.MessageBoxIcon]::Warning
                 )
@@ -191,7 +191,7 @@ function Invoke-AgentGenerateReportCommand {
         )
         foreach ($name in $libOrder) {
             $path = Join-Path $libDir $name
-            if (-not (Test-Path -LiteralPath $path)) { throw ('缺少模块：{0}' -f $path) }
+            if (-not (Test-Path -LiteralPath $path)) { throw ('Missing module: {0}' -f $path) }
             . $path
         }
         Initialize-AgentContext -DataDir (Join-Path $Root 'data') -ConfigPath (Join-Path $Root 'config.json')
@@ -229,10 +229,10 @@ function Invoke-AgentGenerateReportCommand {
     [void]$ps.AddScript($worker.ToString()).AddArgument($root).AddArgument($today).AddArgument($sync)
     $sync.ps = $ps
     $sync.handle = $ps.BeginInvoke()
-    Write-AgentHost -Message '正在分析并生成日报，请稍候…'
+    Write-AgentHost -Message 'Analyzing and generating the daily report. Please wait...'
 
     $wait = New-Object System.Windows.Forms.Form
-    $wait.Text = '生成并打开日报'
+    $wait.Text = 'Generate and open daily report'
     $wait.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
     $wait.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
     $wait.MaximizeBox = $false
@@ -245,10 +245,10 @@ function Invoke-AgentGenerateReportCommand {
     $lbl.Location = New-Object System.Drawing.Point(16, 16)
     $lbl.Size = New-Object System.Drawing.Size(450, 100)
     $lbl.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
-    $lbl.Text = "正在分析并生成日报，请稍候…`r`n已用时 0 秒，预计剩余约 ${budgetSec} 秒`r`n（不会改用本地拼凑报告）"
+    $lbl.Text = "Analyzing and generating the daily report. Please wait...`r`nElapsed 0 seconds, about ${budgetSec} seconds left`r`n(a locally assembled report will not be used instead)"
     $wait.Controls.Add($lbl)
     $btn = New-Object System.Windows.Forms.Button
-    $btn.Text = '取消'
+    $btn.Text = 'Cancel'
     $btn.Size = New-Object System.Drawing.Size(88, 28)
     $btn.Location = New-Object System.Drawing.Point(378, 130)
     $wait.AcceptButton = $null
@@ -273,16 +273,16 @@ function Invoke-AgentGenerateReportCommand {
             $sec = [int][Math]::Floor($sync.sw.Elapsed.TotalSeconds)
             $left = [Math]::Max(0, ([int]$sync.budgetSec) - $sec)
             if ($sec -ge [int]$sync.budgetSec) {
-                $sync.error = '生成日报超时（90秒）。DeepSeek 没有在时限内返回结果，已中止，没有继续挂起。请稍后再试。'
+                $sync.error = 'Generating the daily report timed out (90 seconds). DeepSeek did not return in time. The run was stopped and was not left hanging. Try again later.'
                 $timer.Stop()
                 try { if ($null -ne $sync.ps) { $sync.ps.Stop() } } catch { }
                 if (-not $wait.IsDisposed) { $wait.Close() }
                 return
             }
             if ($left -le 0) {
-                $lbl.Text = "正在分析并生成日报，请稍候…`r`n已用时 ${sec} 秒，仍在等待 DeepSeek 返回`r`n（不会改用本地拼凑报告）"
+                $lbl.Text = "Analyzing and generating the daily report. Please wait...`r`nElapsed ${sec} seconds, still waiting for DeepSeek`r`n(a locally assembled report will not be used instead)"
             } else {
-                $lbl.Text = "正在分析并生成日报，请稍候…`r`n已用时 ${sec} 秒，预计剩余约 ${left} 秒`r`n（不会改用本地拼凑报告）"
+                $lbl.Text = "Analyzing and generating the daily report. Please wait...`r`nElapsed ${sec} seconds, about ${left} seconds left`r`n(a locally assembled report will not be used instead)"
             }
         } catch { }
     })
@@ -308,10 +308,12 @@ function Invoke-AgentGenerateReportCommand {
         while ($null -ne $cur) {
             $m = [string]$cur.Message
             if (-not [string]::IsNullOrWhiteSpace($m)) {
-                if ($m -match '发生异常[：:]\s*[""“”]?(?<inner>.+?)[""“”]?\s*$') {
+                # Unwrap PowerShell's localized exception wrapper.
+                # The first pattern matches zh-CN Windows (发生异常). The second matches en-US Windows.
+                if ($m -match '发生异常[：:]\s*[""“”]?(?<inner>.+?)[""“”]?\s*$' -or $m -match 'Exception calling .+ with .+ argument\(s\)\s*:\s*[""]?(?<inner>.+?)[""]?\s*$') {
                     $inner = [string]$Matches['inner']
                     if (-not [string]::IsNullOrWhiteSpace($inner)) { $msg = $inner.Trim() }
-                } elseif ($m -notmatch 'EndInvoke' -and $m -notmatch '使用.+参数调用') {
+                } elseif ($m -notmatch 'EndInvoke' -and $m -notmatch '使用.+参数调用' -and $m -notmatch 'Exception calling') {
                     $msg = $m
                 }
             }
@@ -329,7 +331,7 @@ function Invoke-AgentGenerateReportCommand {
             $outs = $null
             try { $outs = $ps.EndInvoke($sync.handle) } catch [System.Management.Automation.PipelineStoppedException] {
                 if ([string]::IsNullOrWhiteSpace([string]$sync.error) -and -not $sync.cancelled) {
-                    $sync.error = '生成日报已中止。'
+                    $sync.error = 'Daily report generation was stopped.'
                 }
             }
             if ($null -eq $rep -and $null -ne $outs -and $outs.Count -gt 0) {
@@ -352,7 +354,7 @@ function Invoke-AgentGenerateReportCommand {
     try { $rs.Close(); $rs.Dispose() } catch { }
 
     if ($null -ne $rep) {
-        Write-AgentHost -Message ('报告已生成：{0}  路径：{1}' -f $rep.report_id, $rep.path)
+        Write-AgentHost -Message ('Report generated: {0}  path: {1}' -f $rep.report_id, $rep.path)
         if (Get-Command -Name Start-AgentScoreWindowForReport -ErrorAction SilentlyContinue) {
             $rid = [string]$rep.report_id
             if ([string]::IsNullOrWhiteSpace($rid)) { $rid = 'latest' }
@@ -361,15 +363,15 @@ function Invoke-AgentGenerateReportCommand {
         return
     }
     if ($sync.cancelled -and [string]::IsNullOrWhiteSpace([string]$sync.error)) {
-        Write-AgentHost -Message '已取消生成日报。'
+        Write-AgentHost -Message 'Daily report generation was cancelled.'
         return
     }
     $err = [string]$sync.error
-    if ([string]::IsNullOrWhiteSpace($err)) { $err = '生成日报失败：未知错误。' }
-    Write-AgentHost -Level 'WARN' -Message ('生成日报失败：{0}' -f $err)
+    if ([string]::IsNullOrWhiteSpace($err)) { $err = 'Failed to generate the daily report: unknown error.' }
+    Write-AgentHost -Level 'WARN' -Message ('Failed to generate the daily report: {0}' -f $err)
     [void][System.Windows.Forms.MessageBox]::Show(
-        ('生成日报失败：{0}' -f $err),
-        '生成并打开日报',
+        ('Failed to generate the daily report: {0}' -f $err),
+        'Generate and open daily report',
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Error
     )
@@ -389,9 +391,9 @@ function Invoke-AgentOpenReportAtLogonCommand {
     if ($skipped -and $reason -eq 'no-yesterday-report') {
         try {
             Start-AgentScoreWindowForReport -ReportId 'latest'
-            Write-AgentHost -Message '未找到昨天的日报，已打开最近一份。'
+            Write-AgentHost -Message 'Yesterday''s daily report was not found. Opened the most recent one.'
         } catch {
-            Write-AgentHost -Level 'WARN' -Message ('没有可打开的日报：{0}' -f $_.Exception.Message)
+            Write-AgentHost -Level 'WARN' -Message ('No daily report can be opened: {0}' -f $_.Exception.Message)
         }
     }
 }
@@ -404,7 +406,7 @@ try {
     switch -Regex ($cmdNorm) {
         '^(?i)help|\?$' { Show-AgentHelp; break }
         '^(?i)selftest$' {
-            # 自测自己管理临时目录，先加载模块即可。
+            # SelfTest manages its own temp directory. Loading the modules is enough here.
             $script:AgentNoWin32 = $true
             $code = Invoke-AgentSelfTest
             if ($code -ne 0) { exit $code }
@@ -413,7 +415,7 @@ try {
         '^(?i)init$' {
             Initialize-AgentRuntime
             Invoke-AgentLocked -Script { Initialize-AgentData -Whitelist $Whitelist }
-            Write-AgentHost -Message '初始化完成。'
+            Write-AgentHost -Message 'Initialization finished.'
             break
         }
         '^(?i)start$' { Invoke-AgentStart; break }
@@ -434,12 +436,12 @@ try {
         '^(?i)observe$' {
             Initialize-AgentRuntime
             $r = Invoke-AgentLocked -Script { Invoke-AgentObserve -SkipWin32:$NoWin32 }
-            Write-AgentHost -Message 'Observe 完成（若未配置白名单则跳过全盘扫描）。'
+            Write-AgentHost -Message 'Observe finished (if no whitelist is configured, a full-disk scan is skipped).'
             break
         }
         '^(?i)watch$' {
             Initialize-AgentRuntime
-            Write-AgentHost -Level 'WARN' -Message 'Watch 需要你一直开着这个窗口。结束后请 Ctrl+C 或按 q。不要注册成开机任务。日常定时请用 Once。'
+            Write-AgentHost -Level 'WARN' -Message 'Watch needs this window to stay open. When you are done, press Ctrl+C or q. Do not register it as a sign-in task. For the everyday schedule, use Once.'
             Invoke-AgentWatch -IntervalSeconds $IntervalSeconds
             break
         }
@@ -447,7 +449,7 @@ try {
             Initialize-AgentRuntime
             $onceResult = Invoke-AgentScheduledOnce -SkipWin32:$NoWin32
             if ($null -ne $onceResult) {
-                Write-AgentHost -Message ('Once 结束：{0}' -f [string](Get-AgentProperty -Object $onceResult -Name 'reason' -Default 'done'))
+                Write-AgentHost -Message ('Once finished: {0}' -f [string](Get-AgentProperty -Object $onceResult -Name 'reason' -Default 'done'))
             }
             break
         }
@@ -464,12 +466,12 @@ try {
         '^(?i)report$' {
             Initialize-AgentRuntime
             $rep = Invoke-AgentLocked -Script { New-AgentDailyReport -LocalDate $Date }
-            Write-AgentHost -Message ('报告已生成：{0}  路径：{1}' -f $rep.report_id, $rep.path)
+            Write-AgentHost -Message ('Report generated: {0}  path: {1}' -f $rep.report_id, $rep.path)
             Write-AgentHost -Message $rep.message
             if (Get-Command -Name Invoke-AgentDeepSeekRecapIfAllowed -ErrorAction SilentlyContinue) {
                 $flash = Invoke-AgentDeepSeekRecapIfAllowed -Report $rep
                 if ($flash -and [bool]$flash.sent) {
-                    Write-AgentHost -Message ('DeepSeek 复盘：{0}' -f (Protect-DeepSeekText -Text ([string]$flash.message)))
+                    Write-AgentHost -Message ('DeepSeek recap: {0}' -f (Protect-DeepSeekText -Text ([string]$flash.message)))
                 } else {
                     Write-AgentHost -Message ([string]$flash.message)
                 }
@@ -492,14 +494,14 @@ try {
             $rid = $ReportId
             if ([string]::IsNullOrWhiteSpace($rid)) { $rid = 'latest' }
             $res = Invoke-AgentLocked -Script { Submit-AgentScore -ReportId $rid -Scores $Scores }
-            Write-AgentHost -Message ('评分结果：{0}  状态：{1}  {2}' -f $res.result, $res.state, $res.message)
+            Write-AgentHost -Message ('Score result: {0}  state: {1}  {2}' -f $res.result, $res.state, $res.message)
             break
         }
         '^(?i)remember$' {
             Initialize-AgentRuntime
-            if ([string]::IsNullOrWhiteSpace($Text)) { throw 'Remember 需要 -Text' }
+            if ([string]::IsNullOrWhiteSpace($Text)) { throw 'Remember requires -Text' }
             $mem = Invoke-AgentLocked -Script { Add-AgentMemory -Text $Text -Type $Type }
-            Write-AgentHost -Message ('已写入记忆 {0}' -f $mem.memory_id)
+            Write-AgentHost -Message ('Memory written {0}' -f $mem.memory_id)
             break
         }
         '^(?i)query$' {
@@ -511,10 +513,10 @@ try {
         '^(?i)correct$' {
             Initialize-AgentRuntime
             if ([string]::IsNullOrWhiteSpace($MemoryId) -or [string]::IsNullOrWhiteSpace($Text)) {
-                throw 'Correct 需要 -MemoryId 与 -Text'
+                throw 'Correct requires -MemoryId and -Text'
             }
             $c = Invoke-AgentLocked -Script { Add-AgentCorrection -MemoryId $MemoryId -Text $Text }
-            Write-AgentHost -Message ('已写入纠正 {0}' -f $c.memory_id)
+            Write-AgentHost -Message ('Correction written {0}' -f $c.memory_id)
             break
         }
         '^(?i)pause$' {
@@ -567,7 +569,7 @@ try {
             break
         }
         default {
-            Write-AgentHost -Level 'WARN' -Message ('未知命令：{0}' -f $Command)
+            Write-AgentHost -Level 'WARN' -Message ('Unknown command: {0}' -f $Command)
             Show-AgentHelp
             exit 1
         }

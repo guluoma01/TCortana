@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# ICS 只读解析。不回写日历文件。不完整支持的字段在 gaps 中标明。
+# ICS is parsed read-only. Calendar files are not written back. Fields that are not fully supported are recorded in gaps.
 
 function Unescape-IcsText {
     param([string]$Text)
@@ -56,7 +56,7 @@ function Parse-IcsPropertyLine {
 
 function Convert-IcsDurationToSeconds {
     param([string]$Duration)
-    # 仅支持常见 PnWnDnHnMnS / PTnH 形式，不支持复杂周计算以外的完整 ISO。
+    # Only common PnWnDnHnMnS / PTnH forms are supported. Full ISO durations beyond simple week arithmetic are not supported.
     if ([string]::IsNullOrWhiteSpace($Duration)) { return $null }
     $m = [regex]::Match($Duration, '^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$')
     if (-not $m.Success) { return $null }
@@ -114,7 +114,7 @@ function Convert-IcsDateTime {
     elseif ($v.Length -eq 11 -and $v[8] -eq 'T') { $fmt = 'yyyyMMddTHH' }
 
     if ($null -eq $fmt) {
-        [void]$Gaps.Add(('无法解析日期时间：{0}' -f $Value))
+        [void]$Gaps.Add(('Could not parse date-time: {0}' -f $Value))
         return $null
     }
 
@@ -129,13 +129,13 @@ function Convert-IcsDateTime {
     if (-not [string]::IsNullOrWhiteSpace($tzid)) {
         $tz = Get-AgentTimeZone -Id $tzid
         if ($null -eq $tz) {
-            $tzGap = ('时区未解析 TZID={0}，已按配置时区解释（可能不准确）' -f $tzid)
+            $tzGap = ('Time zone was not resolved for TZID={0}. Interpreted in the configured time zone (may be inaccurate).' -f $tzid)
             [void]$Gaps.Add($tzGap)
             $tz = $ConfigTimeZone
         }
     } else {
         $tz = $ConfigTimeZone
-        [void]$Gaps.Add('浮动时间（无 TZID/Z），已按配置时区解释')
+        [void]$Gaps.Add('Floating time (no TZID or Z). Interpreted in the configured time zone.')
     }
     if ($null -eq $tz) { $tz = [TimeZoneInfo]::Utc }
     $utc2 = [TimeZoneInfo]::ConvertTimeToUtc($unspec, $tz)
@@ -176,7 +176,7 @@ function Convert-IcsEventToRecord {
     $exdate = Get-Prop 'EXDATE'
 
     if ($null -eq $startProp) {
-        [void]$gaps.Add('缺少 DTSTART，事件已跳过')
+        [void]$gaps.Add('Missing DTSTART. Event skipped.')
         return $null
     }
 
@@ -194,7 +194,7 @@ function Convert-IcsEventToRecord {
         $durVal = [string](Get-AgentProperty -Object $durProp -Name 'value' -Default '')
         $sec = Convert-IcsDurationToSeconds -Duration $durVal
         if ($null -eq $sec) {
-            [void]$gaps.Add(('无法解析 DURATION={0}' -f $durVal))
+            [void]$gaps.Add(('Could not parse DURATION={0}' -f $durVal))
         } else {
             $end = [ordered]@{
                 utc         = $start.utc.AddSeconds($sec)
@@ -211,18 +211,18 @@ function Convert-IcsEventToRecord {
             $end = [ordered]@{ utc = $start.utc.AddDays(1); all_day = $true; tzid = $start.tzid; tz_resolved = $start.tz_resolved; raw = 'implied+1day' }
         } else {
             $end = [ordered]@{ utc = $start.utc; all_day = $false; tzid = $start.tzid; tz_resolved = $start.tz_resolved; raw = 'implied=start' }
-            [void]$gaps.Add('缺少 DTEND/DURATION，结束时间按开始时间记录')
+            [void]$gaps.Add('Missing DTEND and DURATION. End time recorded as the start time.')
         }
     }
 
     if ($null -ne $rrule) {
-        [void]$gaps.Add('RRULE 未展开：仅保留 DTSTART 这一实例，不生成重复发生')
+        [void]$gaps.Add('RRULE was not expanded: only the DTSTART instance is kept, and repeats are not generated.')
     }
-    if ($null -ne $rdate) { [void]$gaps.Add('RDATE 未展开') }
-    if ($null -ne $exdate) { [void]$gaps.Add('EXDATE 未应用') }
-    if ($null -ne $recId) { [void]$gaps.Add('RECURRENCE-ID 未做系列例外展开') }
+    if ($null -ne $rdate) { [void]$gaps.Add('RDATE was not expanded') }
+    if ($null -ne $exdate) { [void]$gaps.Add('EXDATE was not applied') }
+    if ($null -ne $recId) { [void]$gaps.Add('RECURRENCE-ID was not expanded as a series exception') }
     if ($Props.Contains('VTIMEZONE_PRESENT') -and [bool]$Props['VTIMEZONE_PRESENT']) {
-        [void]$gaps.Add('文件含 VTIMEZONE，但 v1 不解析其中的偏移规则，仅用 TZID 映射')
+        [void]$gaps.Add('File contains VTIMEZONE, but v1 does not parse its offset rules and only maps TZID.')
     }
 
     $crossDay = $false
@@ -230,7 +230,7 @@ function Convert-IcsEventToRecord {
         $ls = [TimeZoneInfo]::ConvertTimeFromUtc($start.utc, $ConfigTimeZone)
         $le = [TimeZoneInfo]::ConvertTimeFromUtc($end.utc, $ConfigTimeZone)
         if ($start.all_day) {
-            # 全天 DTEND 通常是排他性结束
+            # An all-day DTEND is usually an exclusive end
             if ($le.Date -gt $ls.Date.AddDays(1)) { $crossDay = $true }
         } else {
             if ($le.Date -ne $ls.Date) { $crossDay = $true }
@@ -293,7 +293,7 @@ function Import-IcsFile {
         if (-not $inEvent) { continue }
         $p = Parse-IcsPropertyLine -Line $line
         if ($null -eq $p) { continue }
-        # 同名属性只保留首次（简化）
+        # For a repeated property name, keep only the first occurrence (simplified)
         if (-not $props.Contains($p.name)) {
             $props[$p.name] = $p
         }
@@ -306,17 +306,17 @@ function Import-IcsDirectory {
     $imported = New-Object System.Collections.Generic.List[object]
     $skipped = New-Object System.Collections.Generic.List[object]
     if ([string]::IsNullOrWhiteSpace($Dir) -or -not (Test-Path -LiteralPath $Dir)) {
-        return [ordered]@{ imported = @(); skipped = @(); message = 'ICS 目录不存在或未配置，日程视为未知' }
+        return [ordered]@{ imported = @(); skipped = @(); message = 'ICS directory does not exist or is not configured. The schedule is treated as unknown.' }
     }
     if (Test-AgentIsReparsePoint -PathText $Dir) {
-        return [ordered]@{ imported = @(); skipped = @(); message = 'ICS 目录是重解析点/符号链接，已跳过' }
+        return [ordered]@{ imported = @(); skipped = @(); message = 'ICS directory is a reparse point or symbolic link. Skipped.' }
     }
     $files = [System.IO.Directory]::GetFiles($Dir)
     foreach ($f in $files) {
         if (Test-AgentIsReparsePoint -PathText $f) { [void]$skipped.Add($f); continue }
         $ext = [System.IO.Path]::GetExtension($f)
         if (-not [string]::Equals($ext, '.ics', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-        # ICS 来自用户放入的只读目录，允许读取（不要求落在文件白名单内）
+        # ICS comes from a read-only directory the user placed files in. Reading is allowed, and the file does not have to be on the file whitelist.
         if (Test-AgentIsSecretPath -PathText $f) { [void]$skipped.Add($f); continue }
         try {
             $evts = Import-IcsFile -Path $f

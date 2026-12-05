@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
-# 通用工具：JSON 编解码、路径拼接、时间、哈希。兼容 Windows PowerShell 5.1。
+# Shared helpers: JSON encode and decode, path joining, time, and hashes. Compatible with Windows PowerShell 5.1.
 
 function Join-AgentPath {
     param([Parameter(Mandatory=$true)][string[]]$Parts)
     if ($null -eq $Parts -or $Parts.Count -eq 0) {
-        throw 'Join-AgentPath 需要至少一个路径片段'
+        throw 'Join-AgentPath needs at least one path segment'
     }
     $acc = $Parts[0]
     for ($i = 1; $i -lt $Parts.Count; $i++) {
@@ -49,7 +49,7 @@ function Escape-AgentJsonString {
 
 function ConvertTo-AgentJson {
     param($Value, [int]$Depth = 0)
-    if ($Depth -gt 30) { throw 'JSON 嵌套过深' }
+    if ($Depth -gt 30) { throw 'JSON nesting is too deep' }
     if ($null -eq $Value) { return 'null' }
 
     if ($Value -is [bool]) {
@@ -168,7 +168,7 @@ function Get-AgentTimeZone {
     if ($map.ContainsKey($Id)) {
         [void]$candidates.Add($map[$Id])
     }
-    # 反查：若传入的是 Windows 名称，再试常见 IANA
+    # Reverse lookup: if a Windows time-zone name was passed in, also try common IANA ids
     foreach ($k in $map.Keys) {
         if ($map[$k] -eq $Id) {
             [void]$candidates.Add($k)
@@ -258,7 +258,7 @@ function ConvertTo-AgentScoreArray {
         if ($tok.Length -eq 0) { continue }
         $n = 0
         $ok = [int]::TryParse($tok, [ref]$n)
-        if (-not $ok) { throw ('无法解析评分：{0}' -f $tok) }
+        if (-not $ok) { throw ('Could not parse score: {0}' -f $tok) }
         [void]$list.Add($n)
     }
     return ,$list.ToArray()

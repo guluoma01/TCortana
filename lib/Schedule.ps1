@@ -1,9 +1,9 @@
 ﻿#Requires -Version 5.1
-# DeepSeek 空闲窗口解析，以及文件正文外发同意检查。
-# 本模块不发起网络请求，不读取或写入 API 密钥，也不启用适配器。
-# 空闲窗口为半开区间 [start, end)，默认时区 Asia/Shanghai。
-# 窗口内若日后启用适配器，只允许 deepseek-flash，不允许 Pro。
-# file_content_local_only_during_month 为 true 时，不得把文档、日志、笔记或图片正文送出本机。
+# Parses DeepSeek idle windows, and checks consent before file body text leaves the machine.
+# This module does not make network requests, does not read or write API keys, and does not enable the adapter.
+# An idle window is a half-open interval [start, end). The default time zone is Asia/Shanghai.
+# If the adapter is enabled later, only deepseek-flash is allowed inside the window. Pro is not allowed.
+# When file_content_local_only_during_month is true, document, journal, note, and image body text must not leave this machine.
 
 function Parse-AgentClockMinutes {
     param([string]$Text)
@@ -70,7 +70,7 @@ function Get-AgentDeepSeekCallWindows {
             if (-not [string]::IsNullOrWhiteSpace($s)) { [void]$rawList.Add($s) }
         }
     } elseif ($rawList.Count -gt 0 -and $null -ne $legacy -and -not ($legacy -is [System.Array])) {
-        # 数组优先；若旧字段含数组中没有的窗口，一并收录
+        # Prefer the array. If the legacy field contains a window that is not in the array, include that window too.
         $s = [string]$legacy
         if (-not [string]::IsNullOrWhiteSpace($s)) { [void]$rawList.Add($s) }
     }
@@ -95,7 +95,7 @@ function Test-AgentMinutesInCallWindow {
     $a = [int](Get-AgentProperty -Object $Window -Name 'start_minutes' -Default -1)
     $b = [int](Get-AgentProperty -Object $Window -Name 'end_minutes' -Default -1)
     if ($a -lt 0 -or $b -lt 0) { return $false }
-    # 跨午夜： [a, 1440) ∪ [0, b)
+    # Crosses midnight: [a, 1440) ∪ [0, b)
     if ($b -le $a) {
         return (($Minutes -ge $a) -or ($Minutes -lt $b))
     }
@@ -205,7 +205,7 @@ function Get-AgentDeepSeekIdleWindowModel {
     if ($null -eq $Schedule) { $Schedule = Get-AgentScheduleObject }
     $named = [string](Get-AgentProperty -Object $Schedule -Name 'deepseek_window_model' -Default 'deepseek-flash')
     if ([string]::IsNullOrWhiteSpace($named)) { $named = 'deepseek-flash' }
-    # 空闲窗口禁止 Pro，即使配置写错也强制回到 Flash
+    # Pro is forbidden in the idle window. A wrong config is forced back to Flash.
     if ($named -match '(?i)pro') {
         return 'deepseek-flash'
     }
@@ -232,7 +232,7 @@ function Test-AgentHasContentApiConsent {
     }
     $fromPriv = [bool](Get-AgentProperty -Object $priv -Name $key -Default $false)
     if ($fromPriv) { return $true }
-    # 也检查顶层键，避免配置写在 privacy 外时漏判（默认仍为 false）
+    # Also check the top-level key, so a setting written outside privacy is not missed (the default is still false).
     return [bool](Get-AgentProperty -Object $script:AgentConfig -Name $key -Default $false)
 }
 
@@ -243,8 +243,8 @@ function Test-AgentFileContentLocalOnlyDuringMonth {
 
 function Test-AgentMaySendContentOffMachine {
     param([string]$Kind)
-    # 文档、日志、笔记、图片正文：自然月内本地-only、无对应同意、或适配器关闭时一律禁止。
-    # 本阶段不实现实际上传；本函数供日后调用点与自测使用。
+    # Document, journal, note, and image body text is always forbidden when the calendar month is local-only, the matching consent is absent, or the adapter is off.
+    # This stage does not upload anything. This function is for later call sites and for self-tests.
     $model = Get-AgentProperty -Object $script:AgentConfig -Name 'model' -Default $null
     $enabled = [bool](Get-AgentProperty -Object $model -Name 'enabled' -Default $false)
     if (-not $enabled) { return $false }
@@ -264,8 +264,8 @@ function Test-AgentMaySendContentOffMachine {
 
 function Test-AgentMayAttemptDeepSeekFlashCall {
     param($LocalTime, $Schedule)
-    # 仅表示「若适配器已启用，此刻是否落在允许的 Flash 空闲窗口」。
-    # 不发送请求。即使返回 true，也不得附带文档/日志/笔记/图片正文。
+    # Means only this: if the adapter is already enabled, whether this moment falls in an allowed Flash idle window.
+    # Does not send a request. Even when this returns true, document, journal, note, and image body text must not be attached.
     $model = Get-AgentProperty -Object $script:AgentConfig -Name 'model' -Default $null
     $enabled = [bool](Get-AgentProperty -Object $model -Name 'enabled' -Default $false)
     if (-not $enabled) { return $false }
@@ -324,8 +324,8 @@ function Get-AgentIdleWindowEndSlots {
 }
 
 function Get-AgentFixedOneShotSlots {
-    # 计划任务只在这些固定时刻各执行一次（agent.ps1 -Command Once），不持续循环监视。
-    # 时刻来自 config.json 的 schedule.auto_daily_report_slots，不要在这里写死钟点。
+    # A scheduled task runs once at each of these fixed times (agent.ps1 -Command Once). It does not keep a watch loop running.
+    # The times come from schedule.auto_daily_report_slots in config.json. Do not hard-code clock times here.
     return ,(Get-AgentIdleWindowEndSlots)
 }
 

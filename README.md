@@ -12,10 +12,10 @@ A Windows PowerShell 5.1 + optional signed-exe host that opens a **four-button p
 
 | Button (UI) | Pipeline |
 |---|---|
-| 生成报告 | AI daily report from local journal materials (DeepSeek), only inside configured call windows |
-| 更新个人长期记忆 | Append-only long-form personal memory (`data/memory/core.md`) from diaries |
-| 更新世界观 | Append-only worldview memory (`data/memory/world.md`) from a sources folder |
-| 生成身材管理报告 | Optional vision report from `journal/picture` (Zhipu GLM flash-class model) |
+| Generate report | AI daily report from local journal materials (DeepSeek), only inside configured call windows |
+| Update personal long-term memory | Append-only long-form personal memory (`data/memory/core.md`) from diaries |
+| Update worldview | Append-only worldview memory (`data/memory/world.md`) from a sources folder |
+| Generate body-management report | Optional vision report from `journal/picture` (Zhipu GLM flash-class model) |
 
 Supporting modules also cover local observation, scoring/energy state, path policy, MCP client (default off), and SelfTest with synthetic fixtures.
 

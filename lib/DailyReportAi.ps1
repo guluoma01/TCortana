@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
-# 日报硬性前置：先读 journal/Journey 目录中的日记和财务流水，再用 DeepSeek 生成正文。
-# 禁止用本地粘贴代码、网址或原始数据代替总结。不打印密钥。
+# Daily-report prerequisites: read the diary and the financial or work notes in the journal/Journey directory, then have DeepSeek write the body.
+# Do not substitute a local paste of code, URLs, or raw data for the summary. Do not print secrets.
 
 function Get-AgentDailyReportPolicy {
     $cfg = $script:AgentConfig
@@ -84,17 +84,17 @@ function Read-AgentJournalFromDiskForDate {
     }
     $result['dir'] = $dir
     if ([string]::IsNullOrWhiteSpace($dir)) {
-        $result['message'] = '未配置 journal/Journey 目录。'
+        $result['message'] = 'The journal/Journey directory is not configured.'
         return $result
     }
     if (-not (Test-Path -LiteralPath $dir)) {
-        $result['message'] = 'journal/Journey 目录不存在。'
+        $result['message'] = 'The journal/Journey directory does not exist.'
         return $result
     }
     $result['dir_ok'] = $true
     $files = @()
     try { if (Get-Command -Name Get-AgentJournalFilePaths -ErrorAction SilentlyContinue) { $files = @(Get-AgentJournalFilePaths -Directory $dir) } else { $files = [System.IO.Directory]::GetFiles($dir) } } catch {
-        $result['message'] = '无法读取 journal/Journey 目录。'
+        $result['message'] = 'The journal/Journey directory cannot be read.'
         return $result
     }
     $matched = New-Object System.Collections.Generic.List[string]
@@ -107,7 +107,7 @@ function Read-AgentJournalFromDiskForDate {
     $result['paths'] = $matched.ToArray()
     if ($matched.Count -eq 0) {
         $result['ok'] = $true
-        $result['message'] = ('已读取目录，但没有 {0} 的日记文件。' -f $LocalDate)
+        $result['message'] = ('The directory was read, but there is no diary file for {0}.' -f $LocalDate)
         return $result
     }
     $result['has_file'] = $true
@@ -131,11 +131,11 @@ function Read-AgentJournalFromDiskForDate {
     if ($raw.Length -gt 12000) { $raw = $raw.Substring(0, 12000) + '...' }
     $result['raw_text'] = $raw
     if (-not $anyOk) {
-        $result['message'] = '日记文件存在但未能抽出正文。'
+        $result['message'] = 'The diary file exists, but its body could not be extracted.'
         return $result
     }
     $result['ok'] = $true
-    $result['message'] = '已读取日记文件。'
+    $result['message'] = 'The diary file was read.'
     return $result
 }
 
@@ -156,7 +156,7 @@ function Read-AgentWorkNotesFromDiskForDate {
     }
     $result['paths'] = $paths
     if ($paths.Count -eq 0) {
-        $result['message'] = '未找到财务流水/工作笔记文件。'
+        $result['message'] = 'The financial ledger or work-notes file was not found.'
         return $result
     }
     $result['has_file'] = $true
@@ -181,11 +181,11 @@ function Read-AgentWorkNotesFromDiskForDate {
     if ($raw.Length -gt 12000) { $raw = $raw.Substring(0, 12000) + '...' }
     $result['raw_text'] = $raw
     if (-not $anyOk) {
-        $result['message'] = '财务流水文件存在但未能抽出正文。'
+        $result['message'] = 'The financial ledger file exists, but its body could not be extracted.'
         return $result
     }
     $result['ok'] = $true
-    $result['message'] = '已读取财务流水文件。'
+    $result['message'] = 'The financial ledger file was read.'
     return $result
 }
 
@@ -256,9 +256,9 @@ function Format-AgentDurationShort {
     param([double]$Seconds)
     if ($Seconds -lt 0) { $Seconds = 0 }
     $ts = [timespan]::FromSeconds([math]::Round($Seconds))
-    if ($ts.TotalHours -ge 1) { return ('{0}小时{1}分' -f [int][math]::Floor($ts.TotalHours), $ts.Minutes) }
-    if ($ts.TotalMinutes -ge 1) { return ('{0}分' -f [int][math]::Round($ts.TotalMinutes)) }
-    return ('{0}秒' -f [int][math]::Round($ts.TotalSeconds))
+    if ($ts.TotalHours -ge 1) { return ('{0}h {1}m' -f [int][math]::Floor($ts.TotalHours), $ts.Minutes) }
+    if ($ts.TotalMinutes -ge 1) { return ('{0}m' -f [int][math]::Round($ts.TotalMinutes)) }
+    return ('{0}s' -f [int][math]::Round($ts.TotalSeconds))
 }
 
 function Get-AgentManicTimeDailySummary {
@@ -276,7 +276,7 @@ function Get-AgentManicTimeDailySummary {
         $dir = Get-AgentDocumentsDir
     }
     if ([string]::IsNullOrWhiteSpace($dir) -or -not (Test-Path -LiteralPath $dir)) {
-        $result['message'] = '投放目录不存在，无法读取 ManicTime 导出。'
+        $result['message'] = 'The drop folder does not exist, so the ManicTime export cannot be read.'
         $result['text'] = $result['message']
         return $result
     }
@@ -284,12 +284,12 @@ function Get-AgentManicTimeDailySummary {
     try { $paths = [System.IO.Directory]::GetFiles($dir, 'ManicTime-*.xlsx') } catch { $paths = @() }
     if ($paths.Count -eq 0) {
         $result['ok'] = $true
-        $result['message'] = '投放目录中没有 ManicTime 的 xlsx 导出。'
+        $result['message'] = 'The drop folder has no ManicTime xlsx export.'
         $result['text'] = $result['message']
         return $result
     }
     if (-not (Get-Command -Name Get-AgentXlsxExtract -ErrorAction SilentlyContinue)) {
-        $result['message'] = '缺少本地 xlsx 解析，无法读取 ManicTime。'
+        $result['message'] = 'Local xlsx parsing is unavailable, so ManicTime cannot be read.'
         $result['text'] = $result['message']
         return $result
     }
@@ -339,6 +339,7 @@ function Get-AgentManicTimeDailySummary {
             $colName = $null; $colStart = $null; $colEnd = $null; $colDur = $null; $colProc = $null
             foreach ($k in $colMap.Keys) {
                 $lb = $colMap[$k]
+                # Also match original Chinese ManicTime column titles.
                 if ($lb -match '^(?i)name|名称|标题$') { $colName = $k }
                 elseif ($lb -match '^(?i)start|开始$') { $colStart = $k }
                 elseif ($lb -match '^(?i)end|结束$') { $colEnd = $k }
@@ -397,21 +398,21 @@ function Get-AgentManicTimeDailySummary {
     $sb = New-Object System.Text.StringBuilder
     if ($segCount -le 0) {
         $result['has_data_for_date'] = $false
-        $avail = '(无)'
+        $avail = '(none)'
         if ($result['export_dates'].Count -gt 0) { $avail = [string]::Join('、', @($result['export_dates'])) }
-        $files = if ($usedFiles.Count -gt 0) { [string]::Join('、', $usedFiles.ToArray()) } else { '(无)' }
-        [void]$sb.AppendLine(('投放目录中没有 {0} 的 ManicTime 导出记录。已看到的导出日期：{1}。文件：{2}。不要把其他日期的记录写成当天的行为。' -f $LocalDate, $avail, $files))
+        $files = if ($usedFiles.Count -gt 0) { [string]::Join(', ', $usedFiles.ToArray()) } else { '(none)' }
+        [void]$sb.AppendLine(('The drop folder has no ManicTime export rows for {0}. Export dates seen: {1}. Files: {2}. Do not describe another date as this day.' -f $LocalDate, $avail, $files))
         $result['text'] = $sb.ToString().TrimEnd()
         $result['message'] = 'no-rows-for-date'
         return $result
     }
 
     $result['has_data_for_date'] = $true
-    [void]$sb.AppendLine(('日期 {0} 的 ManicTime 本地摘要（已在本机解析，不是原始表格）：' -f $LocalDate))
+    [void]$sb.AppendLine(('ManicTime local summary for {0} (parsed on this machine, not the raw table):' -f $LocalDate))
     if ($null -ne $minStart) {
         $span = $minStart.ToString('HH:mm')
         if ($null -ne $maxEnd) { $span = $span + '-' + $maxEnd.ToString('HH:mm') }
-        [void]$sb.AppendLine(('记录时段：{0}；片段数：{1}；合计时长：{2}。' -f $span, $segCount, (Format-AgentDurationShort -Seconds $totalSec)))
+        [void]$sb.AppendLine(('Recorded span: {0}; segments: {1}; total duration: {2}.' -f $span, $segCount, (Format-AgentDurationShort -Seconds $totalSec)))
     }
     $topApps = @($apps.Values | Sort-Object { $_.seconds } -Descending | Select-Object -First 8)
     if ($topApps.Count -gt 0) {
@@ -423,12 +424,12 @@ function Get-AgentManicTimeDailySummary {
                 if ($best.Count -gt 0 -and $null -ne $best[0] -and -not [string]::IsNullOrWhiteSpace([string]$best[0].Key)) {
                     $t = [string]$best[0].Key
                     if ($t.Length -gt 40) { $t = $t.Substring(0, 40) + '...' }
-                    $title = ('，如「{0}」' -f $t)
+                    $title = (', for example "{0}"' -f $t)
                 }
             }
             [void]$parts.Add(('{0} {1}{2}' -f $a.process, (Format-AgentDurationShort -Seconds $a.seconds), $title))
         }
-        [void]$sb.AppendLine(('主要进程：{0}。' -f ([string]::Join('；', $parts.ToArray()))))
+        [void]$sb.AppendLine(('Main processes: {0}.' -f ([string]::Join('; ', $parts.ToArray()))))
     }
     $topDocs = @($docs.Values | Sort-Object { $_.seconds } -Descending | Select-Object -First 6)
     if ($topDocs.Count -gt 0) {
@@ -438,9 +439,9 @@ function Get-AgentManicTimeDailySummary {
             if ($n.Length -gt 50) { $n = $n.Substring(0, 50) + '...' }
             [void]$dparts.Add(('{0}（{1}）' -f $n, (Format-AgentDurationShort -Seconds $d.seconds)))
         }
-        [void]$sb.AppendLine(('文档/页面活动：{0}。' -f ([string]::Join('；', $dparts.ToArray()))))
+        [void]$sb.AppendLine(('Document and page activity: {0}.' -f ([string]::Join('; ', $dparts.ToArray()))))
     }
-    [void]$sb.AppendLine('请据此概括当天行为模式，不要粘贴原始表格或长列表。')
+    [void]$sb.AppendLine('Summarize the day from this. Do not paste the raw table or a long list.')
     $text = $sb.ToString().TrimEnd()
     if ($text.Length -gt 1200) { $text = $text.Substring(0, 1200).TrimEnd() + '...' }
     $result['text'] = $text
@@ -450,14 +451,14 @@ function Get-AgentManicTimeDailySummary {
 
 function Get-AgentDailyReportSystemPrompt {
     $lines = @(
-        '你是用户的每日复盘助手。先理解用户当天的目标，读完材料里 journal 目录每一个文件的摘录，以及分别提供的人物长文（关于用户）与世界观长文（关于世界）主题段，再写成有用的中文日报。不要复制粘贴代码、网址或原始数据作为正文，不要编造没有依据的事实，不要做权限或生死判定。不要把建议写进「评分入口」或窗口评分部分。',
+        'You are the user''s daily review assistant. First understand the user''s goal for the day. Read the excerpt of every file in the journal directory, and the topic sections provided separately for the personal essay (about the user) and the worldview essay (about the world). Then write a useful daily report in English. Do not paste code, URLs, or raw data as the body. Do not invent facts that the material does not support. Do not decide permissions or life-or-death. Do not put suggestions in the Score entry section or in the window score fields.',
         '',
-        '正文结构：',
-        '1. 目标理解',
-        '2. 当天做了什么（若材料里有 ManicTime 本地行为摘要，必须据此概括当天行为模式；若没有对应日期的导出，要写明，不要把其他日期写成当天）',
-        '3. journal 目录要点（覆盖其中每一个文件）',
-        '4. 缺口与待跟进',
-        '5. 中肯建议：结合关于用户的长文、关于世界的长文，以及 journal 中的内容，只选最关键的几点给出中肯、公允、真诚的建议。不要多写，不要罗列成清单，不要说教，不要恭维。每一条都必须能在上述材料中找到依据；不要编造书籍、名言、人物或日记事实。若长文仍是标题骨架，或没有足够依据，请省略本节，或只写一句谨慎说明，不要编造。'
+        'Body structure:',
+        '1. Understanding the goal',
+        '2. What happened today (if the material includes a local ManicTime behavior summary, summarize the day from it; if there is no export for this date, say so, and do not describe another date as today)',
+        '3. Points from the journal directory (cover every file)',
+        '4. Gaps and follow-ups',
+        '5. Candid suggestions: using the essay about the user, the essay about the world, and the journal, choose only the most important points and write candid, fair, sincere suggestions. Keep them few. Do not turn them into a checklist, do not lecture, and do not flatter. Every point must be supported by that material. Do not invent books, quotations, people, or diary facts. If an essay is still only a heading skeleton, or there is not enough evidence, omit this section or write one cautious sentence. Do not invent.'
     )
     return [string]::Join([string][char]10, $lines)
 }
@@ -490,8 +491,10 @@ function Test-AgentDailyReportLongformHasFacts {
             if (Test-AgentCoreMemoryBodyHasFacts -Body $body) { return $true }
         } elseif (-not [string]::IsNullOrWhiteSpace($body)) {
             $t = $body.Trim()
-            $sentinel = [string][char]0xFF08 + '暂无足够依据' + [string][char]0xFF09
-            if ($t.Length -gt 0 -and $t -ne $sentinel) { return $true }
+            $sentinel = '(Not enough evidence yet)'
+            # Original empty-section placeholder, fullwidth parentheses, so older essays still count as empty.
+            $legacy = [string][char]0xFF08 + '暂无足够依据' + [string][char]0xFF09
+            if ($t.Length -gt 0 -and $t -ne $sentinel -and $t -ne $legacy) { return $true }
         }
     }
     return $false
@@ -522,8 +525,8 @@ function Build-AgentDailyReportBriefing {
     )
     $cap = 8000
     $headerSb = New-Object System.Text.StringBuilder
-    [void]$headerSb.AppendLine(('复盘日期：{0}' -f $LocalDate))
-    [void]$headerSb.AppendLine('请先理解用户当天的目标与自述，再写有用的日报。不要复制粘贴代码、网址或原始数据作为正文，不要编造没有依据的事实。不要把完整书籍 PDF 或投放目录原文写入建议，世界观请只使用已提炼的主题段。')
+    [void]$headerSb.AppendLine(('Review date: {0}' -f $LocalDate))
+    [void]$headerSb.AppendLine('First understand the user goal and own words for the day, then write a useful daily report in English. Do not paste code, URLs, or raw data as the body. Do not invent unsupported facts. Do not put a full book PDF or drop-folder original into the suggestions. For the worldview, use only the distilled topic sections.')
     [void]$headerSb.AppendLine('')
 
     $coreHas = $false
@@ -538,16 +541,16 @@ function Build-AgentDailyReportBriefing {
     }
 
     if (-not $coreHas -and -not $worldHas -and -not $journalHas) {
-        [void]$headerSb.AppendLine('【建议一节】材料不足（人物长文与世界观长文仍为标题骨架，或没有可依据的日记）。请省略建议一节，或只写一句谨慎说明，不要编造。')
+        [void]$headerSb.AppendLine('[Suggestions] The material is thin (the personal essay and the worldview essay are still heading skeletons, or there is no diary to rely on). Omit the suggestions section, or write one cautious sentence. Do not invent.')
     } else {
         $parts = New-Object System.Collections.Generic.List[string]
-        if ($coreHas) { [void]$parts.Add('人物长文') }
-        if ($worldHas) { [void]$parts.Add('世界观长文') }
-        if ($journalHas) { [void]$parts.Add('journal 摘录') }
+        if ($coreHas) { [void]$parts.Add('the personal essay') }
+        if ($worldHas) { [void]$parts.Add('the worldview essay') }
+        if ($journalHas) { [void]$parts.Add('the journal excerpts') }
         $src = [string]::Join('、', $parts.ToArray())
-        $line = '【建议一节】请结合下列{0}中确实存在的内容，只选最关键的几点写中肯、公允、真诚的建议。不要多、不要说教、不要恭维。每一条都必须能在这些材料里找到依据；不要编造书籍、名言、人物或日记事实。不要把建议写进「评分入口」或窗口评分部分。' -f $src
-        if (-not $coreHas) { $line = $line + ' 人物长文尚无足够主题段，不要假装它提供了依据。' }
-        if (-not $worldHas) { $line = $line + ' 世界观长文尚无足够主题段，不要编造书籍或名言。' }
+        $line = '[Suggestions] Using only what is actually in {0}, choose the most important points and write candid, fair, sincere suggestions. Keep them few. Do not lecture and do not flatter. Every point must be supported by that material. Do not invent books, quotations, people, or diary facts. Do not put suggestions in the Score entry section or in the window score fields.' -f $src
+        if (-not $coreHas) { $line = $line + ' The personal essay does not yet have enough topic sections. Do not pretend it supplied evidence.' }
+        if (-not $worldHas) { $line = $line + ' The worldview essay does not yet have enough topic sections. Do not invent books or quotations.' }
         [void]$headerSb.AppendLine($line)
     }
     [void]$headerSb.AppendLine('')
@@ -557,7 +560,7 @@ function Build-AgentDailyReportBriefing {
         try {
             $memBrief = [string](Get-AgentCoreMemoryBriefingSegments)
             if (-not [string]::IsNullOrWhiteSpace($memBrief)) {
-                $coreBlock = '【长期记忆（按主题段，勿整篇粘贴）】' + "`n" + $memBrief.TrimEnd()
+                $coreBlock = '[Long-term memory (by topic section; do not paste the whole essay)]' + "`n" + $memBrief.TrimEnd()
             }
         } catch {
             Write-AgentHost -Level 'WARN' -Message ('Get-AgentCoreMemoryBriefingSegments failed: {0}' -f $_.Exception.Message)
@@ -569,7 +572,7 @@ function Build-AgentDailyReportBriefing {
         try {
             $worldBrief = [string](Get-AgentWorldMemoryBriefingSegments)
             if (-not [string]::IsNullOrWhiteSpace($worldBrief)) {
-                $worldBlock = '【世界观记忆（按主题段，勿整篇粘贴）】' + "`n" + $worldBrief.TrimEnd()
+                $worldBlock = '[Worldview memory (by topic section; do not paste the whole essay)]' + "`n" + $worldBrief.TrimEnd()
             }
         } catch {
             Write-AgentHost -Level 'WARN' -Message ('Get-AgentWorldMemoryBriefingSegments failed: {0}' -f $_.Exception.Message)
@@ -577,26 +580,26 @@ function Build-AgentDailyReportBriefing {
     }
 
     $jSb = New-Object System.Text.StringBuilder
-    [void]$jSb.AppendLine('【亲写日记】')
+    [void]$jSb.AppendLine('[Diary in the user''s own words]')
     if ($null -eq $JournalRead -or -not [bool]$JournalRead.dir_ok) {
-        [void]$jSb.AppendLine('目录不可用。')
+        [void]$jSb.AppendLine('The directory is not available.')
     } elseif (-not [bool]$JournalRead.has_file) {
-        [void]$jSb.AppendLine(('没有找到 {0} 的日记文件。' -f $LocalDate))
+        [void]$jSb.AppendLine(('No diary file was found for {0}.' -f $LocalDate))
     } elseif (-not [bool]$JournalRead.extract_ok) {
-        [void]$jSb.AppendLine('日记文件未能抽出正文。')
+        [void]$jSb.AppendLine('The diary file body could not be extracted.')
     } else {
         $merged = $JournalRead.merged
         if ($null -ne $merged -and -not [bool](Get-AgentProperty -Object $merged -Name 'structure_unknown' -Default $true)) {
             $ach = [string](Get-AgentProperty -Object $merged -Name 'achievements' -Default '')
             $hap = [string](Get-AgentProperty -Object $merged -Name 'happy' -Default '')
             $imp = [string](Get-AgentProperty -Object $merged -Name 'improve' -Default '')
-            if (-not [string]::IsNullOrWhiteSpace($ach)) { [void]$jSb.AppendLine(('自豪的成就：{0}' -f $ach)) }
-            if (-not [string]::IsNullOrWhiteSpace($hap)) { [void]$jSb.AppendLine(('开心的事：{0}' -f $hap)) }
-            if (-not [string]::IsNullOrWhiteSpace($imp)) { [void]$jSb.AppendLine(('想改变改进的方面：{0}' -f $imp)) }
+            if (-not [string]::IsNullOrWhiteSpace($ach)) { [void]$jSb.AppendLine(('Proud achievements: {0}' -f $ach)) }
+            if (-not [string]::IsNullOrWhiteSpace($hap)) { [void]$jSb.AppendLine(('Happy moments: {0}' -f $hap)) }
+            if (-not [string]::IsNullOrWhiteSpace($imp)) { [void]$jSb.AppendLine(('What I want to change: {0}' -f $imp)) }
         }
         $raw = [string]$JournalRead.raw_text
         if (-not [string]::IsNullOrWhiteSpace($raw)) {
-            [void]$jSb.AppendLine('日记原文摘要：')
+            [void]$jSb.AppendLine('Diary excerpt:')
             [void]$jSb.AppendLine($raw)
         }
     }
@@ -609,16 +612,16 @@ function Build-AgentDailyReportBriefing {
             $mtText = ''
             if ($null -ne $mt) { $mtText = [string](Get-AgentProperty -Object $mt -Name 'text' -Default '') }
             if (-not [string]::IsNullOrWhiteSpace($mtText)) {
-                $mtBlock = '【ManicTime 当天行为摘要（本机解析，禁止粘贴原始表）】' + "`n" + $mtText.TrimEnd()
+                $mtBlock = '[ManicTime behavior summary for the day (parsed on this machine; do not paste the raw table)]' + "`n" + $mtText.TrimEnd()
             }
         } catch {
             Write-AgentHost -Level 'WARN' -Message ('Get-AgentManicTimeDailySummary failed: {0}' -f $_.Exception.Message)
-            $mtBlock = '【ManicTime 当天行为摘要】读取失败，当天行为模式未知，不要编造。'
+            $mtBlock = '[ManicTime behavior summary for the day] The read failed. The day pattern is unknown. Do not invent it.'
         }
     }
 
     $oSb = New-Object System.Text.StringBuilder
-    [void]$oSb.AppendLine('【当天观察摘要（仅作辅助，不要整段粘贴）】')
+    [void]$oSb.AppendLine('[Observation summary for the day (supporting only; do not paste it wholesale)]')
     $tz = $script:AgentTimeZone
     $eventsAll = @()
     if (Get-Command -Name Get-AgentEventList -ErrorAction SilentlyContinue) {
@@ -657,10 +660,10 @@ function Build-AgentDailyReportBriefing {
             if (-not [string]::IsNullOrWhiteSpace($fn) -and $docNames.Count -lt 12) { [void]$docNames.Add($fn) }
         }
     }
-    if ($proc.Count -gt 0) { [void]$oSb.AppendLine(('打开过的软件：{0}' -f ([string]::Join('、', $proc.ToArray())))) }
-    else { [void]$oSb.AppendLine('未观察到当天前景应用采样。') }
-    [void]$oSb.AppendLine(('日程事件数：{0}；空闲采样数：{1}' -f $calCount, $idleCount))
-    if ($docNames.Count -gt 0) { [void]$oSb.AppendLine(('投放目录文件名（不要展开原文）：{0}' -f ([string]::Join('、', $docNames.ToArray())))) }
+    if ($proc.Count -gt 0) { [void]$oSb.AppendLine(('Programs opened: {0}' -f ([string]::Join(', ', $proc.ToArray())))) }
+    else { [void]$oSb.AppendLine('No foreground-app samples were observed for the day.') }
+    [void]$oSb.AppendLine(('Calendar events: {0}; idle samples: {1}' -f $calCount, $idleCount))
+    if ($docNames.Count -gt 0) { [void]$oSb.AppendLine(('Drop-folder file names (do not expand the originals): {0}' -f ([string]::Join(', ', $docNames.ToArray())))) }
     $obsBlock = $oSb.ToString().TrimEnd()
 
     $preList = New-Object System.Collections.Generic.List[string]
@@ -693,13 +696,13 @@ function Invoke-AgentDeepSeekDailyReportComplete {
     if ($TimeoutSeconds -lt 1) { $TimeoutSeconds = 90 }
     $gate = Get-DeepSeekGate -Use 'recap_writing'
     if (-not $gate.would_send_request) {
-        return [ordered]@{ ok = $false; sent = $false; status = $gate.status; message = ('未调用 DeepSeek：{0}' -f ($gate.reasons -join '；')) }
+        return [ordered]@{ ok = $false; sent = $false; status = $gate.status; message = ('DeepSeek was not called: {0}' -f ($gate.reasons -join '; ')) }
     }
     $body = New-DeepSeekChatBody -Model $gate.model -SystemPrompt $SystemPrompt -Text $Text
     try {
         $raw = Invoke-DeepSeekHttpPost -Endpoint $gate.endpoint -BodyJson $body -TimeoutSeconds $TimeoutSeconds
     } catch {
-        return [ordered]@{ ok = $false; sent = $true; status = 'error'; message = ('DeepSeek 请求失败：{0}' -f $_.Exception.Message) }
+        return [ordered]@{ ok = $false; sent = $true; status = 'error'; message = ('DeepSeek request failed: {0}' -f $_.Exception.Message) }
     }
     $content = $null
     try {
@@ -712,7 +715,7 @@ function Invoke-AgentDeepSeekDailyReportComplete {
         $content = Protect-DeepSeekText -Text $content
     }
     if ([string]::IsNullOrWhiteSpace($content)) {
-        return [ordered]@{ ok = $false; sent = $true; status = 'empty'; message = 'DeepSeek 返回空内容。' }
+        return [ordered]@{ ok = $false; sent = $true; status = 'empty'; message = 'DeepSeek returned empty content.' }
     }
     if ($content.Length -gt 8000) { $content = $content.Substring(0, 8000) }
     return [ordered]@{
@@ -737,7 +740,7 @@ function New-AgentAiDailyReport {
     if ($TimeoutSeconds -lt 1) { $TimeoutSeconds = 90 }
     $st = Read-AgentState
     if ([string]$st['state'] -ne 'active') {
-        throw ('当前状态为 {0}，仅 active 时可生成复盘。' -f $st['state'])
+        throw ('The current state is {0}. A review can be generated only while active.' -f $st['state'])
     }
     $tz = $script:AgentTimeZone
     if ([string]::IsNullOrWhiteSpace($LocalDate)) {
@@ -750,19 +753,19 @@ function New-AgentAiDailyReport {
     $pre = Test-AgentDailyReportPreconditions -LocalDate $LocalDate
     $pol = $pre.policy
     if (-not [bool]$pre.ok) {
-        throw ('日报前置条件未满足：{0}' -f ([string]::Join('；', @($pre.errors))))
+        throw ('Daily report prerequisites were not met: {0}' -f ([string]::Join('; ', @($pre.errors))))
     }
     if ([bool]$pol.require_deepseek) {
         $gate = Get-DeepSeekGate -Use 'recap_writing'
         if (-not $gate.would_send_request) {
-            throw ('日报必须通过 DeepSeek 生成，当前不能调用：{0}' -f ($gate.reasons -join '；'))
+            throw ('The daily report must be generated by DeepSeek, and it cannot be called right now: {0}' -f ($gate.reasons -join '; '))
         }
     }
     $briefing = Build-AgentDailyReportBriefing -LocalDate $LocalDate -JournalRead $pre.journal -NotesRead $pre.notes
     $sys = Get-AgentDailyReportSystemPrompt
     $ai = Invoke-AgentDeepSeekDailyReportComplete -Text $briefing -SystemPrompt $sys -TimeoutSeconds $TimeoutSeconds
     if (-not [bool]$ai.ok) {
-        throw ('日报未能通过 DeepSeek 生成：{0}' -f [string]$ai.message)
+        throw ('The daily report could not be generated by DeepSeek: {0}' -f [string]$ai.message)
     }
     $epoch = [int]$st['epoch']
     $rid = ('rep_{0}_e{1}_{2}' -f ($LocalDate.Replace('-', '')), $epoch, [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -776,7 +779,7 @@ function New-AgentAiDailyReport {
         try { [void]$jNames.Add([System.IO.Path]::GetFileName([string]$jp)) } catch { [void]$jNames.Add([string]$jp) }
     }
     $jList = $(if ($jNames.Count -gt 0) { [string]::Join([string][char]0x3001, $jNames.ToArray()) } else { '(none)' })
-    $mtLine = '- ManicTime：未加载摘要函数'
+    $mtLine = '- ManicTime: summary function was not loaded'
     if (Get-Command -Name Get-AgentManicTimeDailySummary -ErrorAction SilentlyContinue) {
         try {
             $mtH = Get-AgentManicTimeDailySummary -LocalDate $LocalDate
@@ -785,29 +788,29 @@ function New-AgentAiDailyReport {
             if ($hasMt) {
                 $mtFiles = @()
                 if ($null -ne $mtH -and $null -ne $mtH.files) { $mtFiles = @($mtH.files) }
-                $mtLine = ('- ManicTime：已纳入当天行为摘要（{0}）' -f ([string]::Join([string][char]0x3001, $mtFiles)))
+                $mtLine = ('- ManicTime: today''s behavior summary was included ({0})' -f ([string]::Join(', ', $mtFiles)))
             } else {
                 $first = ''
                 if (-not [string]::IsNullOrWhiteSpace($mtNote)) {
                     $mtLines = @($mtNote.Split([char]10) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
                     if ($mtLines.Count -gt 0) { $first = [string]$mtLines[0].Trim() }
                 }
-                $mtLine = ('- ManicTime：{0}' -f $(if ([string]::IsNullOrWhiteSpace($first)) { '投放目录没有当天导出' } else { $first }))
+                $mtLine = ('- ManicTime: {0}' -f $(if ([string]::IsNullOrWhiteSpace($first)) { 'the drop folder has no export for this day' } else { $first }))
             }
         } catch {
             Write-AgentHost -Level 'WARN' -Message ('Get-AgentManicTimeDailySummary failed: {0}' -f $_.Exception.Message)
-            $mtLine = '- ManicTime：摘要读取失败，未纳入'
+            $mtLine = '- ManicTime: the summary could not be read and was left out'
         }
     }
     $header = @(
-        ('# 日终复盘 {0}' -f $LocalDate)
+        ('# End-of-day review {0}' -f $LocalDate)
         ''
-        ('- 报告 ID：{0}' -f $rid)
-        ('- 纪元：{0}' -f $epoch)
-        ('- 生成时间（本地）：{0}' -f $createdLocal)
-        '- 模型状态：已通过 DeepSeek 生成正文（deepseek-flash）'
-        ('- 已读取 journal 目录：{0}' -f $jDir)
-        ('- 已读取该目录全部文件：{0}' -f $jList)
+        ('- Report ID: {0}' -f $rid)
+        ('- Epoch: {0}' -f $epoch)
+        ('- Generated (local): {0}' -f $createdLocal)
+        '- Model status: body generated by DeepSeek (deepseek-flash)'
+        ('- Journal directory read: {0}' -f $jDir)
+        ('- Every file in that directory was read: {0}' -f $jList)
         $mtLine
         ''
     ) -join "`n"
@@ -820,14 +823,14 @@ function New-AgentAiDailyReport {
     [System.IO.File]::WriteAllBytes($mdPath, $bytes)
     $indexStatus = 'pending'
     $outState = 'pending_feedback'
-    $outMessage = '报告已生成。状态转为 pending_feedback，在评分前不会进行新的观察或复盘。'
+    $outMessage = 'Report generated. State is now pending_feedback. No new observation or review until it is scored.'
     if ($NoPendingState) {
         $indexStatus = 'auto'
         $outState = [string]$st['state']
         if ([string]::IsNullOrWhiteSpace($AutoSlot)) {
-            $outMessage = '自动报告已由 DeepSeek 生成。监视继续，不等待评分。'
+            $outMessage = 'Automatic report was generated by DeepSeek. Watch continues and does not wait for a score.'
         } else {
-            $outMessage = ('自动报告已由 DeepSeek 生成（窗口 {0}）。监视继续，不等待评分。' -f $AutoSlot)
+            $outMessage = ('Automatic report was generated by DeepSeek (window {0}). Watch continues and does not wait for a score.' -f $AutoSlot)
         }
     }
     $index = [ordered]@{
@@ -903,9 +906,9 @@ function Invoke-AgentAutoDailyReportsIfDue {
             $repP = New-AgentAiDailyReport -LocalDate $pendingDate -NoPendingState -AutoSlot $pendingSlot
             Clear-AgentPendingAiReport
             [void]$results.Add($repP)
-            Write-AgentHost -Message ('待补的 DeepSeek 日报已写入：{0}' -f $repP.path)
+            Write-AgentHost -Message ('Deferred DeepSeek daily report written: {0}' -f $repP.path)
         } catch {
-            Write-AgentHost -Level 'WARN' -Message ('待补 DeepSeek 日报失败：{0}' -f $_.Exception.Message)
+            Write-AgentHost -Level 'WARN' -Message ('Deferred DeepSeek daily report failed: {0}' -f $_.Exception.Message)
         }
     }
 
@@ -921,9 +924,9 @@ function Invoke-AgentAutoDailyReportsIfDue {
             $rep = New-AgentAiDailyReport -LocalDate $reportDate -NoPendingState -AutoSlot $label
             Save-AgentAutoReportSlot -LocalDate $today -Slot $label
             [void]$results.Add($rep)
-            Write-AgentHost -Message ('自动报告已写入：{0}' -f $rep.path)
+            Write-AgentHost -Message ('Automatic report written: {0}' -f $rep.path)
         } catch {
-            Write-AgentHost -Level 'WARN' -Message ('自动报告失败（{0}）：{1}' -f $label, $_.Exception.Message)
+            Write-AgentHost -Level 'WARN' -Message ('Automatic report failed ({0}): {1}' -f $label, $_.Exception.Message)
             $pol = Get-AgentDailyReportPolicy
             if ([bool]$pol.require_deepseek) {
                 Save-AgentPendingAiReport -LocalDate $reportDate -Slot $label
