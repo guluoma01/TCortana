@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
-# 路径策略：白名单、排除、秘密文件、符号链接/重解析点、大小写与边界。
+# Path policy: whitelist, exclusions, secret files, symlinks and reparse points, case, and boundaries.
 
 function Get-AgentPathComparer {
-    # Windows 默认大小写不敏感；其他系统默认敏感，可用环境变量覆盖。
+    # Windows is case-insensitive by default. Other systems are case-sensitive by default. An environment variable can override this.
     if (Test-AgentIsWindows) { return $true }
     if ($env:LocalAgentPathCaseInsensitive -eq '1') { return $true }
     return $false
@@ -13,7 +13,7 @@ function Normalize-AgentPath {
     if ([string]::IsNullOrWhiteSpace($PathText)) { return $null }
     $full = Resolve-AgentMaybeRelativePath -PathText $PathText -BaseDir $BaseDir
     $full = $full.TrimEnd('\', '/')
-    # 保留盘符根如 C:\
+    # Keep a drive root such as C:\
     if ($full.Length -eq 2 -and $full[1] -eq ':') {
         $full = $full + [System.IO.Path]::DirectorySeparatorChar
     }
@@ -54,7 +54,7 @@ function Test-AgentPathUnder {
         $pTrim = $p
     }
     if ($c -eq $pTrim -or $c -eq $p) { return $true }
-    # 边界：C:\work 不能匹配 C:\work2
+    # Boundary: C:\work must not match C:\work2
     if ($c.StartsWith($prefix)) { return $true }
     return $false
 }
@@ -122,11 +122,11 @@ function Test-AgentIsSecretPath {
             }
         }
         if ([string]::Equals($part, 'Credentials', [System.StringComparison]::OrdinalIgnoreCase)) {
-            # Microsoft\Credentials 常见凭据目录
+            # Microsoft\Credentials is a common credential directory
             return $true
         }
     }
-    # 配置中的秘密排除
+    # Secret exclusions from config
     $cfg = $script:AgentConfig
     $extra = @()
     if ($null -ne $cfg) {
@@ -209,10 +209,10 @@ function Test-AgentMayReadFullText {
 function Assert-AgentPathAuthorized {
     param([string]$PathText, [string]$Action)
     if (-not (Test-AgentIsWhitelisted -PathText $PathText)) {
-        throw ('拒绝未授权路径（不在白名单内）：{0} action={1}' -f $PathText, $Action)
+        throw ('Refused an unauthorized path (not on the whitelist): {0} action={1}' -f $PathText, $Action)
     }
     if (Test-AgentIsExcluded -PathText $PathText) {
-        throw ('拒绝排除或秘密路径：{0} action={1}' -f $PathText, $Action)
+        throw ('Refused an excluded or secret path: {0} action={1}' -f $PathText, $Action)
     }
 }
 
@@ -223,13 +223,13 @@ function Test-AgentSafeTextExcerpt {
     try {
         $info = New-Object System.IO.FileInfo $PathText
         if ($info.Length -gt $max) {
-            return [ordered]@{ truncated = $true; size = $info.Length; excerpt = $null; reason = '超过只读摘录上限' }
+            return [ordered]@{ truncated = $true; size = $info.Length; excerpt = $null; reason = 'Over the read-only excerpt limit' }
         }
         $bytes = [System.IO.File]::ReadAllBytes($PathText)
-        # 简单拒绝明显二进制（含 NUL）
+        # Reject obvious binary (contains NUL)
         foreach ($b in $bytes) {
             if ($b -eq 0) {
-                return [ordered]@{ truncated = $false; size = $bytes.Length; excerpt = $null; reason = '疑似二进制，跳过正文' }
+                return [ordered]@{ truncated = $false; size = $bytes.Length; excerpt = $null; reason = 'Looks like binary; body skipped' }
             }
         }
         $text = [System.Text.Encoding]::UTF8.GetString($bytes)
@@ -273,7 +273,7 @@ function Test-AgentDocumentsExtractEnabled {
     $docs = Get-AgentProperty -Object $script:AgentConfig -Name 'documents' -Default $null
     $flag = Get-AgentProperty -Object $docs -Name 'extractContent' -Default $null
     if ($null -eq $flag) {
-        # 只要配置了 documentsDir，默认对该投放目录做正文/元数据抽取
+        # If documentsDir is set, extract body text and metadata from that drop directory by default
         $dir = Get-AgentDocumentsDir
         return -not [string]::IsNullOrWhiteSpace($dir)
     }
@@ -287,7 +287,7 @@ function Test-AgentIsUnsafeWalkRoot {
     try { $full = [System.IO.Path]::GetFullPath($PathText) } catch { return $true }
     $n = Get-AgentPathSepNormalized (Normalize-AgentPath -PathText $full -BaseDir $script:AgentRoot)
     if ([string]::IsNullOrWhiteSpace($n)) { return $true }
-    # Windows 盘符根，如 C:\、D:\
+    # Windows drive root, such as C:\ or D:\
     if ($n -match '^[a-z]:\\?$') { return $true }
     if ($n -eq '/' -or $n -eq '\') { return $true }
     $profiles = New-Object System.Collections.Generic.List[string]

@@ -1,12 +1,12 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  DeepSeek 官方文本 API 适配器（供 agent.ps1 点源加载）。
+  DeepSeek official text API adapter (dot-sourced by agent.ps1).
 .DESCRIPTION
-  密钥只从本程序目录 secrets\DEEPSEEK_API_KEY 或进程/用户环境变量 DEEPSEEK_API_KEY 读取，
-  禁止写入日志、状态输出或报告。仅在配置已启用、用户已允许计费调用、当前处于空闲窗口、
-  且模型为 deepseek-flash 时才发出 HTTP。不发送文档/日志/笔记/图片正文（当月本地保留）。
-  本模块被点源时不自动发请求。
+  The key is read only from secrets\DEEPSEEK_API_KEY in this program directory, or from the process or user environment variable DEEPSEEK_API_KEY.
+  It must not be written to logs, status output, or reports. HTTP is sent only when config is enabled, the user has allowed paid calls, the current time is inside an idle window,
+  and the model is deepseek-flash. Document, journal, note, and image body text is not sent (kept on this machine for the current month).
+  Dot-sourcing this module does not send a request.
 #>
 
 function Get-DeepSeekUtf8 {
@@ -23,7 +23,7 @@ function Get-DeepSeekSecretsFilePath {
 }
 
 function Get-DeepSeekKeyValue {
-    # 仅在即将发起真实请求的受控路径中使用；禁止写入日志或返回给调用方。
+    # Used only on the controlled path that is about to send a real request. Must not be written to logs or returned to the caller.
     $path = Get-DeepSeekSecretsFilePath
     if (Test-Path -LiteralPath $path) {
         $text = [System.IO.File]::ReadAllText($path, (Get-DeepSeekUtf8)).Trim()
@@ -99,13 +99,13 @@ function Get-DeepSeekGate {
     }
     if ($flash -match '(?i)pro') { $flash = 'deepseek-flash' }
 
-    if (-not $enabled) { [void]$reasons.Add('配置 model.enabled=false') }
-    if (-not $keyPresent) { [void]$reasons.Add('未找到密钥文件或环境变量 DEEPSEEK_API_KEY') }
-    if (-not $allowPaid) { [void]$reasons.Add('配置 allow_paid=false，未批准计费调用') }
-    if (-not $inWindow) { [void]$reasons.Add('当前不在允许的 DeepSeek 调用窗口（以 config schedule.deepseek_call_windows 为准）') }
-    if ($flash -ne 'deepseek-flash') { [void]$reasons.Add('空闲窗口只允许 deepseek-flash') }
+    if (-not $enabled) { [void]$reasons.Add('Config has model.enabled=false') }
+    if (-not $keyPresent) { [void]$reasons.Add('API key file or environment variable DEEPSEEK_API_KEY was not found') }
+    if (-not $allowPaid) { [void]$reasons.Add('Config has allow_paid=false. Paid calls are not approved.') }
+    if (-not $inWindow) { [void]$reasons.Add('Not inside an allowed DeepSeek call window (schedule.deepseek_call_windows in config).') }
+    if ($flash -ne 'deepseek-flash') { [void]$reasons.Add('The idle window allows deepseek-flash only') }
     $useOk = Test-DeepSeekUseAllowed -Use $Use
-    if (-not $useOk) { [void]$reasons.Add(('用途 {0} 不被允许' -f $Use)) }
+    if (-not $useOk) { [void]$reasons.Add(('Use {0} is not allowed' -f $Use)) }
 
     $canSend = $enabled -and $keyPresent -and $allowPaid -and $inWindow -and $useOk -and ($flash -eq 'deepseek-flash')
     $status = [string](Get-AgentProperty -Object $modelObj -Name 'status' -Default 'pending')
@@ -131,7 +131,7 @@ function Get-DeepSeekGate {
         endpoint           = $endpoint
         model              = $flash
         reasons            = @($reasons.ToArray())
-        note               = 'would_send_request 只说明门槛，不等于已经连通。密钥不会出现在状态里。'
+        note               = 'would_send_request only describes the gate. It does not mean a connection was made. The key never appears in status.'
     }
 }
 
@@ -153,10 +153,10 @@ function New-DeepSeekChatBody {
 function Invoke-DeepSeekHttpPost {
     param([string]$Endpoint, [string]$BodyJson, [int]$TimeoutSeconds = 60)
     $key = Get-DeepSeekKeyValue
-    if ([string]::IsNullOrWhiteSpace($key)) { throw '密钥不可用。' }
+    if ([string]::IsNullOrWhiteSpace($key)) { throw 'API key is unavailable.' }
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($BodyJson)
     $timeoutMs = [Math]::Max(1000, $TimeoutSeconds * 1000)
-    $timeoutMsg = ('DeepSeek 调用超时（{0}秒），已中止，没有继续挂起。' -f $TimeoutSeconds)
+    $timeoutMsg = ('DeepSeek call timed out ({0} seconds) and was aborted. It was not left hanging.' -f $TimeoutSeconds)
     $req = [System.Net.HttpWebRequest]::Create($Endpoint)
     $req.Method = 'POST'
     $req.ContentType = 'application/json; charset=utf-8'
@@ -221,10 +221,10 @@ function Invoke-DeepSeekHttpPost {
 function Invoke-DeepSeekComplete {
     param([string]$Text, [string]$SystemPrompt, [string]$Use, $LocalTime)
     if ([string]::IsNullOrWhiteSpace($Text)) {
-        return [ordered]@{ ok = $false; sent = $false; connected = $false; status = 'invalid'; message = 'Complete 只接受已准备好的文本，不会自行打开本机文件。' }
+        return [ordered]@{ ok = $false; sent = $false; connected = $false; status = 'invalid'; message = 'Complete accepts only text that is already prepared. It will not open local files on its own.' }
     }
     if ($Use -eq 'state_decision' -or $Use -eq 'permission' -or $Use -eq 'life_or_death') {
-        throw '禁止把生死、权限或状态机判定交给模型。'
+        throw 'Life-or-death, permission, and state-machine decisions must not be handed to the model.'
     }
     $gate = Get-DeepSeekGate -Use $Use -LocalTime $LocalTime
     if (-not $gate.would_send_request) {
@@ -233,12 +233,12 @@ function Invoke-DeepSeekComplete {
             sent      = $false
             connected = $false
             status    = $gate.status
-            message   = ('未发送请求：{0}' -f ($gate.reasons -join '；'))
+            message   = ('Request not sent: {0}' -f ($gate.reasons -join '; '))
         }
     }
     $body = New-DeepSeekChatBody -Model $gate.model -SystemPrompt $SystemPrompt -Text $Text
     if ($body -match 'image_url') {
-        return [ordered]@{ ok = $false; sent = $false; connected = $false; status = 'refused'; message = '文本请求不得夹带图片。' }
+        return [ordered]@{ ok = $false; sent = $false; connected = $false; status = 'refused'; message = 'A text request must not include images.' }
     }
     $raw = Invoke-DeepSeekHttpPost -Endpoint $gate.endpoint -BodyJson $body
     $safeRaw = Protect-DeepSeekText -Text $raw
@@ -258,7 +258,7 @@ function Invoke-DeepSeekComplete {
         connected = $true
         status    = 'ok'
         model     = $gate.model
-        message   = $(if ($content) { Protect-DeepSeekText -Text $content } else { '已收到响应。' })
+        message   = $(if ($content) { Protect-DeepSeekText -Text $content } else { 'Response received.' })
         raw_safe  = $safeRaw
     }
 }
@@ -267,7 +267,7 @@ function Invoke-AgentDeepSeekRecapIfAllowed {
     param($Report)
     $gate = Get-DeepSeekGate -Use 'recap_writing'
     if (-not $gate.would_send_request) {
-        return [ordered]@{ attempted = $false; sent = $false; status = $gate.status; message = ('未调用 DeepSeek：{0}' -f ($gate.reasons -join '；')) }
+        return [ordered]@{ attempted = $false; sent = $false; status = $gate.status; message = ('DeepSeek was not called: {0}' -f ($gate.reasons -join '; ')) }
     }
     $draft = $null
     if ($null -ne $Report) {
@@ -277,18 +277,18 @@ function Invoke-AgentDeepSeekRecapIfAllowed {
         }
     }
     if ([string]::IsNullOrWhiteSpace($draft)) {
-        return [ordered]@{ attempted = $false; sent = $false; status = 'no_text'; message = '没有可提交的本地复盘文本，未调用。' }
+        return [ordered]@{ attempted = $false; sent = $false; status = 'no_text'; message = 'There is no local recap text to submit. DeepSeek was not called.' }
     }
-    # 当月正文不得离机：只提交已经生成的短复盘草稿，不附加文档或日志全文。
+    # Body text for the current month must not leave the machine. Submit only the short recap draft already generated locally. Do not attach full document or journal text.
     if ($draft.Length -gt 800) { $draft = $draft.Substring(0, 800) }
-    $sys = '你是本地复盘助手。只用 Flash。润色并压缩这段已经在本地生成的观察摘要，不要做权限或生死判定，不要索要文件。输出不超过 240 字。'
+    $sys = 'You are a local recap assistant. Use Flash only. Polish and compress this observation summary that was already generated locally. Do not make permission or life-or-death judgments, and do not ask for files. Do not exceed 240 characters.'
     $r = Invoke-DeepSeekComplete -Text $draft -SystemPrompt $sys -Use 'recap_writing'
     return $r
 }
 
 function Show-AgentDeepSeekStatus {
     $gate = Get-DeepSeekGate
-    Write-Host 'DeepSeek 适配器状态（不会打印密钥）'
+    Write-Host 'DeepSeek adapter status (the key is not printed)'
     Write-Host ('  enabled            : {0}' -f $gate.enabled)
     Write-Host ('  allow_paid         : {0}' -f $gate.allow_paid)
     Write-Host ('  key_present        : {0}' -f $gate.key_present)

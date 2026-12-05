@@ -1,31 +1,31 @@
-# 个人长期记忆
+# Personal long-term memory
 
-本文件是模板示例。复制为 `core.md` 后由「更新个人长期记忆」维护。
+This file is a template example. Copy it to `core.md`. The "Update personal long-term memory" button maintains that copy.
 
-## 性格
+## Personality
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 习惯
+## Habits
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 志向与想法
+## Ambitions and ideas
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 身体状况
+## Physical condition
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 梦想
+## Dreams
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 近况
+## Recent activity
 
-（暂无足够依据）
+(Not enough evidence yet)
 
-## 未来目标
+## Future goals
 
-（暂无足够依据）
+(Not enough evidence yet)

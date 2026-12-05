@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
-# 个人每日日志与工作笔记只读接入。只读取指定目录中符合约定的文件，不创建、不修改、不覆盖原文。
-# 不得把工作笔记文件名当成每日日志，也不得把 journal 下其他文件抓来当笔记。
-# 正文只留在本地：即使日后适配器启用，没有对应 consent 或仍处于月内本地-only 时不得外传。
+# Read-only access to the personal daily journal and work notes. Read only the agreed files in the configured directory. Do not create, modify, or overwrite the originals.
+# Do not treat the work-notes filename as a daily journal, and do not treat other files under journal as the notes.
+# The body stays local. Even if an adapter is enabled later, do not send it out without the matching consent, or while the month is still local-only.
 
 function Get-AgentPersonalJournalConfig {
     return (Get-AgentProperty -Object $script:AgentConfig -Name 'personal_journal' -Default $null)
@@ -88,8 +88,8 @@ function Get-AgentJournalDateFromFileName {
 
 function Get-AgentWorkNotesStem {
     $wn = Get-AgentWorkNotesConfig
-    $stem = [string](Get-AgentProperty -Object $wn -Name 'file' -Default 'Work Notes (工作笔记)')
-    if ([string]::IsNullOrWhiteSpace($stem)) { $stem = 'Work Notes (工作笔记)' }
+    $stem = [string](Get-AgentProperty -Object $wn -Name 'file' -Default 'Work Notes')
+    if ([string]::IsNullOrWhiteSpace($stem)) { $stem = 'Work Notes' }
     $stem = [System.IO.Path]::GetFileName($stem)
     $ext = [System.IO.Path]::GetExtension($stem)
     if ([string]::Equals($ext, '.txt', [System.StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($ext, '.docx', [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -155,9 +155,9 @@ function Get-AgentPlainTextFromLocalFile {
         if (Get-Command -Name Get-AgentDocExtract -ErrorAction SilentlyContinue) {
             return (Get-AgentDocExtract -PathText $PathText)
         }
-        return [ordered]@{ ok = $false; text = $null; reason = '不支持旧版 .doc，记为缺口'; kind = 'doc'; path = $PathText }
+        return [ordered]@{ ok = $false; text = $null; reason = 'Legacy .doc is not supported; recorded as a gap'; kind = 'doc'; path = $PathText }
     }
-    return [ordered]@{ ok = $false; text = $null; reason = '不支持的日志/笔记扩展名'; kind = 'other'; path = $PathText }
+    return [ordered]@{ ok = $false; text = $null; reason = 'Unsupported journal or notes extension'; kind = 'other'; path = $PathText }
 }
 
 function Test-AgentHeadingAliasMatch {
@@ -166,6 +166,7 @@ function Test-AgentHeadingAliasMatch {
     if ([string]::IsNullOrWhiteSpace($s)) { return $false }
     $s = $s.Trim()
     $s = [regex]::Replace($s, '^(?:#{1,6}\s+)+', '')
+    # Also strip Chinese list numerals and fullwidth punctuation so numbered headings still match.
     $s = [regex]::Replace($s, '^(?:[（(]?(?:[0-9]{1,2}|[一二三四五六七八九十]+)[)）]?[\.、．\)]\s*)+', '')
     $s = $s.Trim()
     $s = $s.TrimEnd('：', ':', ' ')
@@ -181,15 +182,20 @@ function Test-AgentHeadingAliasMatch {
 
 function ConvertFrom-AgentJournalText {
     param([string]$Text)
+    # English names are the public headings. The Chinese names are the original diary headings,
+    # still accepted so an existing journal parses.
     $achAliases = @(
+        'Proud achievements', 'What I am proud of',
         '当天令自己自豪的成就', '令自己自豪的成就', '自豪的成就', '今日成就', '成就', '自豪',
         'Proud', 'Accomplishments', 'Accomplishment', 'Achievements', 'Achievement'
     )
     $hapAliases = @(
+        'Happy moments', 'What made me happy',
         '当天开心的事', '今日开心的事', '今日开心', '开心的事', '开心', '高兴', '喜悦',
         'Happy', 'Happiness', 'Joys', 'Joy'
     )
     $impAliases = @(
+        'What I want to change', 'What I want to improve',
         '未来想改变改进的方面', '想改变改进的方面', '想改进的方面', '想改变的方面', '今日改进',
         '改进', '改变', '未来', '想改进',
         'Improve', 'Improvement', 'Improvements', 'Goals', 'Goal'
@@ -250,6 +256,7 @@ function Test-AgentIsDateHeadingLine {
     $DateOut.Value = $null
     $s = Get-AgentWorkNotesLineForDateParse -Line $Line
     if ([string]::IsNullOrWhiteSpace($s)) { return $false }
+    # Also accept a Chinese date heading (日期, or 年月日).
     $m = [regex]::Match($s, '^(?:日期[:：\s]*)?(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\s|$)')
     if (-not $m.Success) {
         $m = [regex]::Match($s, '^(?:日期[:：\s]*)?(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日')
@@ -412,15 +419,15 @@ function Import-AgentPersonalJournal {
     $dir = Get-AgentJournalDirectory
     if ([string]::IsNullOrWhiteSpace($dir)) { return ,$events.ToArray() }
     if (Test-AgentIsUnsafeWalkRoot -PathText $dir) {
-        Write-AgentHost -Level 'WARN' -Message '个人日志目录指向磁盘根或用户配置目录，已拒绝遍历。'
+        Write-AgentHost -Level 'WARN' -Message 'The personal journal directory points at a disk root or a user-profile directory. The walk was refused.'
         return ,$events.ToArray()
     }
     if (-not (Test-Path -LiteralPath $dir)) {
-        Write-AgentHost -Message ('个人日志目录不存在，已跳过（不会创建）：{0}' -f $dir)
+        Write-AgentHost -Message ('The personal journal directory does not exist. Skipped (it will not be created): {0}' -f $dir)
         return ,$events.ToArray()
     }
     if (Test-AgentIsReparsePoint -PathText $dir) {
-        Write-AgentHost -Level 'WARN' -Message '个人日志目录是重解析点，已跳过。'
+        Write-AgentHost -Level 'WARN' -Message 'The personal journal directory is a reparse point. Skipped.'
         return ,$events.ToArray()
     }
 
@@ -489,7 +496,7 @@ function Import-AgentPersonalJournal {
             }
         } catch { }
 
-        # 同日 txt 与 docx 并列去重，不互相覆盖
+        # A txt and a docx for the same day are deduped side by side. One does not overwrite the other.
         $merged = [ordered]@{
             local_date        = $date
             structure_unknown = $false
@@ -565,7 +572,7 @@ function Import-AgentWorkNotes {
     if (-not $enabled) { return ,$events.ToArray() }
     $paths = @(Get-AgentWorkNotesCandidatePaths)
     if ($paths.Count -eq 0) {
-        Write-AgentHost -Message '已启用工作笔记，但未找到指定文件（不会创建或改写）。'
+        Write-AgentHost -Message 'Work notes are enabled, but the configured file was not found (it will not be created or rewritten).'
         return ,$events.ToArray()
     }
     $snap = Get-AgentSnapshotBucket -Name 'work_notes'

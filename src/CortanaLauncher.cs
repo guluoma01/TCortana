@@ -24,7 +24,7 @@ namespace CortanaLauncher
             string agent = Path.Combine(root, "agent.ps1");
             if (!File.Exists(agent))
             {
-                MessageBox.Show("找不到程序入口 agent.ps1。请从 D:\\TCortana 运行 Cortana。", "Cortana", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not find the entry script agent.ps1. Run Cortana from D:\\TCortana.", "Cortana", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
@@ -64,11 +64,11 @@ namespace CortanaLauncher
                         }
                         if (string.IsNullOrWhiteSpace(text))
                         {
-                            text = "已执行唤醒。";
+                            text = "Wake finished.";
                         }
                         MessageBoxButtons buttons = MessageBoxButtons.OK;
                         MessageBoxIcon icon = ps.HadErrors ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
-                        MessageBox.Show(text.Trim(), "激活 Cortana", buttons, icon);
+                        MessageBox.Show(text.Trim(), "Activate Cortana", buttons, icon);
                         return ps.HadErrors ? 1 : 0;
                     }
 
@@ -79,7 +79,7 @@ namespace CortanaLauncher
                         string err = CollectErrors(ps);
                         if (string.IsNullOrWhiteSpace(err))
                         {
-                            err = "打开窗口失败。";
+                            err = "Could not open the window.";
                         }
                         MessageBox.Show(err.Trim(), "Cortana", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return 1;

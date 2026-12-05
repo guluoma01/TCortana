@@ -7,4 +7,4 @@ This template ships **unsigned**. To run under process-scope `AllSigned` with `C
 3. Sign `agent.ps1`, every `lib\*.ps1`, and `Cortana.exe` with `Set-AuthenticodeSignature` (SHA256) and a public timestamp server such as `http://timestamp.digicert.com`.
 4. Use `tools/Sign-Tree.ps1 -Thumbprint <YOUR_CERT_THUMBPRINT>`.
 
-PowerShell 5.1 scripts that contain CJK should be saved as **UTF-8 with BOM** before signing.
+PowerShell 5.1 scripts in this tree are saved as **UTF-8 with BOM** before signing. A few parsers still recognize original Chinese diary headings, date forms, and older report or score labels so existing files keep working. Those snippets are compatibility matches, not UI copy.

@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# 合成夹具自测：不扫描真实 journal，不访问网络，不调用 DeepSeek，不启动 Watch。
+# Synthetic-fixture self-test. It does not scan a real journal, reach the network, call DeepSeek, or start Watch.
 
 function Invoke-AgentSelfTest {
     $script:SelfPass = 0
@@ -42,7 +42,7 @@ function Invoke-AgentSelfTest {
         whitelistDirs = @($wlDir)
         allowWin32 = $false
         personal_journal = [ordered]@{ enabled = $false }
-        work_notes = [ordered]@{ enabled = $false; file = 'Work Notes (工作笔记)' }
+        work_notes = [ordered]@{ enabled = $false; file = 'Work Notes' }
         model = [ordered]@{ enabled = $false; status = 'pending'; allow_paid = $false }
         mcp = [ordered]@{ enabled = $false; servers = @() }
     }
@@ -51,12 +51,12 @@ function Invoke-AgentSelfTest {
     $ics = @"
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//LocalAgent//SelfTest//ZH
+PRODID:-//LocalAgent//SelfTest//EN
 BEGIN:VEVENT
 UID:selftest-cal-001
 DTSTART;TZID=Asia/Shanghai:20261125T090000
 DTEND;TZID=Asia/Shanghai:20261125T103000
-SUMMARY:写周报
+SUMMARY:Write the weekly report
 END:VEVENT
 END:VCALENDAR
 "@
@@ -110,27 +110,27 @@ END:VCALENDAR
         Assert-Case 'reject-unauthorized-path' $unauth ''
 
         Invoke-AgentLocked -Script {
-            $null = Add-AgentMemory -Text '周报已经全部完成' -Type 'inference'
+            $null = Add-AgentMemory -Text 'The weekly report is already fully done' -Type 'inference'
         }
         $mems = Get-ActiveMemories
         $wrongId = $null
         foreach ($m in @($mems)) {
-            if ([string](Get-AgentProperty -Object $m -Name 'body') -eq '周报已经全部完成') {
+            if ([string](Get-AgentProperty -Object $m -Name 'body') -eq 'The weekly report is already fully done') {
                 $wrongId = [string](Get-AgentProperty -Object $m -Name 'memory_id')
             }
         }
         Assert-Case 'remember-wrong' (-not [string]::IsNullOrWhiteSpace($wrongId)) ''
         Invoke-AgentLocked -Script {
-            $null = Add-AgentCorrection -MemoryId $wrongId -Text '周报是否完成未知，仅有日程，不能当作完成'
+            $null = Add-AgentCorrection -MemoryId $wrongId -Text 'Whether the weekly report is done is unknown; there is only a calendar entry, so it must not be treated as done'
         }
-        $hits = Search-AgentMemoryAndEvents -Text '周报'
+        $hits = Search-AgentMemoryAndEvents -Text 'weekly report'
         $activeHasOld = $false
         $activeHasNew = $false
         $active = Get-ActiveMemories
         foreach ($m in @($active)) {
             $body = [string](Get-AgentProperty -Object $m -Name 'body')
-            if ($body -eq '周报已经全部完成') { $activeHasOld = $true }
-            if ($body.Contains('不能当作完成')) { $activeHasNew = $true }
+            if ($body -eq 'The weekly report is already fully done') { $activeHasOld = $true }
+            if ($body.Contains('must not be treated as done')) { $activeHasNew = $true }
         }
         Assert-Case 'correct-supersedes' ($activeHasNew -and -not $activeHasOld) ''
 
@@ -143,8 +143,8 @@ END:VCALENDAR
         Assert-Case 'report-created' (Test-Path -LiteralPath $repPath) $repPath
         $md = [System.IO.File]::ReadAllText($repPath, (Get-AgentUtf8))
         Assert-Case 'report-has-event-id' ($md -match 'ev_') ''
-        Assert-Case 'report-not-invent-done' (-not $md.Contains('周报已经全部完成')) 'superseded memory used'
-        Assert-Case 'report-uses-correction' ($md.Contains('不能当作完成')) ''
+        Assert-Case 'report-not-invent-done' (-not $md.Contains('The weekly report is already fully done')) 'superseded memory used'
+        Assert-Case 'report-uses-correction' ($md.Contains('must not be treated as done')) ''
 
         $st = Read-AgentState
         Assert-Case 'pending-after-report' ([string]$st['state'] -eq 'pending_feedback') ([string]$st['state'])
@@ -203,7 +203,7 @@ END:VCALENDAR
         Assert-Case 'report-locatable' (Test-Path -LiteralPath $repPath) $repPath
         Assert-Case 'data-not-real-journal' (-not (Test-AgentPathUnder -Child $paths.DataDir -Parent 'C:\Users')) $paths.DataDir
 
-        # 截断行不应让读取崩溃
+        # A truncated line must not crash the reader
         $evPath = $paths.Events
         $fs = [System.IO.File]::Open($evPath, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
         try {
@@ -217,7 +217,7 @@ END:VCALENDAR
         } catch { $readOk = $false }
         Assert-Case 'jsonl-truncated-line-tolerated' $readOk ''
 
-        # --- MCP：默认关闭，且用本地 mock，不访问网络、不启动真实浏览器 ---
+        # --- MCP: off by default, and the local mock does not reach the network or start a real browser ---
         $exPath = Join-Path $root 'config.example.json'
         $exOk = $false
         $exDetail = $exPath
@@ -236,7 +236,7 @@ END:VCALENDAR
             $mcpEn = [bool](Get-AgentProperty -Object $mcpEx -Name 'enabled' -Default $true)
             $onD = ($pjDir -eq 'D:\TCortana\journal' -and $daily -eq 'D:\TCortana\daily' -and $reports -eq 'D:\TCortana\reports')
             $notUserC = ($pjDir.StartsWith('C:\Users\') -eq $false -and $daily.StartsWith('C:\Users\') -eq $false -and $reports.StartsWith('C:\Users\') -eq $false)
-            $exOk = $onD -and $notUserC -and (-not $wnEn) -and ($wnFile -eq 'Work Notes (工作笔记)') -and (-not $mdEn) -and (-not $mcpEn)
+            $exOk = $onD -and $notUserC -and (-not $wnEn) -and ($wnFile -eq 'Work Notes') -and (-not $mdEn) -and (-not $mcpEn)
             $exDetail = ('journal={0} daily={1} reports={2} mcp={3}' -f $pjDir, $daily, $reports, $mcpEn)
         }
         Assert-Case 'config-example-paths-on-d' $exOk $exDetail
@@ -335,13 +335,13 @@ END:VCALENDAR
         $exitCode = 0
         if ($script:SelfFail -gt 0) { $exitCode = 1 }
     } catch {
-        Write-AgentHost -Level 'FAIL' -Message ('SelfTest 异常：{0}' -f $_.Exception.Message)
+        Write-AgentHost -Level 'FAIL' -Message ('SelfTest exception: {0}' -f $_.Exception.Message)
         $script:SelfFail++
         $exitCode = 1
     } finally {
-        Write-AgentHost -Message ('SelfTest 结束 PASS={0} FAIL={1} 临时目录={2}' -f $script:SelfPass, $script:SelfFail, $tempRoot)
+        Write-AgentHost -Message ('SelfTest finished PASS={0} FAIL={1} temp={2}' -f $script:SelfPass, $script:SelfFail, $tempRoot)
         try { Stop-AgentMcpAll } catch { }
-        Write-AgentHost -Message '未扫描真实 journal，未启动 Watch，未调用 DeepSeek，未启动真实 MCP 服务器，未访问网络。'
+        Write-AgentHost -Message 'Did not scan a real journal, start Watch, call DeepSeek, start a real MCP server, or reach the network.'
         try {
             if (Test-Path -LiteralPath $tempRoot) {
                 [System.IO.Directory]::Delete($tempRoot, $true)

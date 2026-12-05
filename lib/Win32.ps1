@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# Windows 前台窗口与空闲检测（Add-Type / Win32）。非 Windows 或 NoWin32 时降级。
+# Windows foreground-window and idle detection (Add-Type / Win32). Degrades when the OS is not Windows or when NoWin32 is set.
 
 $script:AgentWin32Loaded = $false
 
@@ -34,12 +34,12 @@ public static class LocalAgentWin32 {
         $script:AgentWin32Loaded = $true
         return $true
     } catch {
-        # 可能已加载
+        # May already be loaded. The middle alternative is the localized "already exists" message.
         if ($_.Exception.Message -match 'already exists|已经存在|duplicate') {
             $script:AgentWin32Loaded = $true
             return $true
         }
-        Write-AgentHost -Level 'WARN' -Message ('Win32 类型加载失败，将跳过窗口/空闲采集：{0}' -f $_.Exception.Message)
+        Write-AgentHost -Level 'WARN' -Message ('Win32 type failed to load. Window and idle capture will be skipped: {0}' -f $_.Exception.Message)
         return $false
     }
 }
@@ -52,7 +52,7 @@ function Get-AgentIdleSeconds {
         $ok = [LocalAgentWin32]::GetLastInputInfo([ref]$info)
         if (-not $ok) { return $null }
         $tick = [Environment]::TickCount
-        # TickCount 约 49.7 天回绕，用 uint 差值
+        # TickCount wraps about every 49.7 days; use a uint difference
         $idleMs = [uint32]$tick - [uint32]$info.dwTime
         return [int]([math]::Floor($idleMs / 1000.0))
     } catch {

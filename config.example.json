@@ -23,7 +23,7 @@
   },
   "work_notes": {
     "enabled": false,
-    "file": "Work Notes (工作笔记)",
+    "file": "Work Notes",
     "path": "",
     "read_only": true
   },
@@ -75,7 +75,7 @@
           "@modelcontextprotocol/server-filesystem",
           "D:\\TCortana"
         ],
-        "note": "官方 npm 包 @modelcontextprotocol/server-filesystem。客户端仍须执行 PathPolicy，不得绕过白名单。默认不下载、不启动。"
+        "note": "Official npm package @modelcontextprotocol/server-filesystem. The client must still enforce PathPolicy and must not bypass the whitelist. Not downloaded or started by default."
       },
       {
         "name": "fetch",
@@ -84,7 +84,7 @@
         "args": [
           "mcp-server-fetch"
         ],
-        "note": "官方为 Python 包 mcp-server-fetch（modelcontextprotocol/servers）。npm 上没有 @modelcontextprotocol/server-fetch。也可用 python -m mcp_server_fetch。默认不下载、不启动、不访问网络。"
+        "note": "The official package is the Python package mcp-server-fetch (modelcontextprotocol/servers). There is no @modelcontextprotocol/server-fetch on npm. python -m mcp_server_fetch also works. Not downloaded, started, or used to reach the network by default."
       },
       {
         "name": "browser",
@@ -94,7 +94,7 @@
           "-y",
           "@playwright/mcp"
         ],
-        "note": "官方包名 @playwright/mcp（Microsoft Playwright MCP）。启用可能另下浏览器内核。默认不下载、不启动、不访问网络。"
+        "note": "Official package name @playwright/mcp (Microsoft Playwright MCP). Enabling it may also download a browser runtime. Not downloaded, started, or used to reach the network by default."
       }
     ]
   },

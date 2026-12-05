@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
-# 观察器：ICS、文件白名单元数据、可选一次/循环前台采样。不默认全盘，不装计划任务。
+# Observer: ICS, file-whitelist metadata, and optional one-shot or looping foreground samples. Does not scan the whole disk by default, and does not install a scheduled task.
 
 function Assert-AgentCanCollect {
     $st = Read-AgentState
     $s = [string]$st['state']
     if ($s -ne 'active') {
-        throw ('当前状态为 {0}，仅 active 时可观察/采集。pending_feedback 需先评分；dead 需 Wake；paused 需 Resume。' -f $s)
+        throw ('Current state is {0}. Observe and collect are allowed only while active. pending_feedback must be scored first; dead needs Wake; paused needs Resume.' -f $s)
     }
     return $st
 }
@@ -92,7 +92,7 @@ function Update-AgentFileSnapshots {
                 size     = $size
                 fulltext = $null
             }
-            # 默认不读全文；仅当显式打开且文件安全时写入摘录
+            # Do not read the full text by default. Write an excerpt only when that is explicitly enabled and the file is safe.
             $ex = Test-AgentSafeTextExcerpt -PathText $f
             if ($null -ne $ex -and $null -ne $ex.excerpt) {
                 $payload['fulltext'] = $ex
@@ -116,10 +116,10 @@ function Update-AgentFileSnapshots {
             [void]$events.Add($saved)
         }
     }
-    # 白名单内消失的文件
+    # Files that disappeared inside the whitelist
     foreach ($k in @($oldMap.Keys)) {
         if ($newMap.Contains($k)) { continue }
-        # 仅当该 key 仍应属于当前白名单时记删除，避免改白名单造成误删事件
+        # Record a deletion only when this key should still belong to the current whitelist, so changing the whitelist does not create a false deletion.
         $oldPath = [string](Get-AgentProperty -Object $oldMap[$k] -Name 'path' -Default '')
         if (-not [string]::IsNullOrWhiteSpace($oldPath) -and -not (Test-AgentIsWhitelisted -PathText $oldPath)) { continue }
         $payload = [ordered]@{ path_key = $k; change = 'deleted'; mtime_utc = $now; size = 0; fulltext = $null }
@@ -153,7 +153,7 @@ function Add-AgentForegroundEvent {
     foreach ($k in $Sample.Keys) { $payload[$k] = $Sample[$k] }
     $src = 'app_foreground'
     if ([bool]$Sample['is_idle']) { $src = 'idle' }
-    # 秒级去重键（避免同一秒重复采样刷屏）；同一秒同进程可去重
+    # Second-resolution dedupe key, so repeated samples in the same second do not flood the log. The same process in the same second can be deduped.
     $bucket = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture)
     $hashSrc = ('{0}|{1}|{2}|{3}|{4}' -f $src, $bucket, [string]$Sample['process_name'], [string]$Sample['is_idle'], [string]$Sample['window_title'])
     $evt = [ordered]@{
@@ -204,11 +204,11 @@ function Update-AgentDocumentExtracts {
     if ([string]::IsNullOrWhiteSpace($dir)) { return ,$events.ToArray() }
     if (-not (Test-AgentDocumentsExtractEnabled)) { return ,$events.ToArray() }
     if (Test-AgentIsUnsafeWalkRoot -PathText $dir) {
-        Write-AgentHost -Level 'WARN' -Message 'documentsDir 指向磁盘根或用户配置目录，已拒绝遍历（不会扫描全盘）。'
+        Write-AgentHost -Level 'WARN' -Message 'documentsDir points at a disk root or the user profile directory. Traversal was refused (the whole disk will not be scanned).'
         return ,$events.ToArray()
     }
     if (-not (Test-Path -LiteralPath $dir)) {
-        Write-AgentHost -Message ('文档投放目录不存在，已跳过抽取：{0}' -f $dir)
+        Write-AgentHost -Message ('Document drop directory does not exist; extract skipped: {0}' -f $dir)
         return ,$events.ToArray()
     }
     if (Test-AgentIsReparsePoint -PathText $dir) { return ,$events.ToArray() }
@@ -313,21 +313,21 @@ function Invoke-AgentObserve {
     $summary['work_notes'] = @()
     $wl = Get-AgentWhitelistDirs
     if ($wl.Count -eq 0) {
-        [void]$summary['messages'].Add('未配置白名单，已跳过一般文件观察（不会扫描全盘）')
+        [void]$summary['messages'].Add('No whitelist is configured. General file observation was skipped (the whole disk will not be scanned)')
     } else {
         $unsafe = $false
         foreach ($d in $wl) {
             if (Test-AgentIsUnsafeWalkRoot -PathText $d) { $unsafe = $true }
         }
         if ($unsafe) {
-            [void]$summary['messages'].Add('白名单含磁盘根或用户配置目录，已拒绝这些根路径上的遍历（不会扫描全盘）')
+            [void]$summary['messages'].Add('The whitelist contains a disk root or the user profile directory. Traversal of those root paths was refused (the whole disk will not be scanned)')
         }
         $fe = Update-AgentFileSnapshots
         $summary['files'] = @($fe)
     }
     $docDir = Get-AgentDocumentsDir
     if ([string]::IsNullOrWhiteSpace($docDir)) {
-        [void]$summary['messages'].Add('未配置 documentsDir，已跳过投放目录抽取')
+        [void]$summary['messages'].Add('documentsDir is not configured. Drop-directory extract was skipped')
     } else {
         $de = Update-AgentDocumentExtracts
         $summary['documents'] = @($de)
@@ -337,14 +337,14 @@ function Invoke-AgentObserve {
         $je = Import-AgentPersonalJournal
         $summary['journal'] = @($je)
     } else {
-        [void]$summary['messages'].Add('个人日志未启用')
+        [void]$summary['messages'].Add('Personal journal is not enabled')
     }
     $wn = Get-AgentWorkNotesConfig
     if ([bool](Get-AgentProperty -Object $wn -Name 'enabled' -Default $false)) {
         $ne = Import-AgentWorkNotes
         $summary['work_notes'] = @($ne)
     } else {
-        [void]$summary['messages'].Add('工作笔记未启用')
+        [void]$summary['messages'].Add('Work notes are not enabled')
     }
     if (-not [string]::IsNullOrWhiteSpace($FixtureEventsPath)) {
         $fx = Import-AgentFixtureEvents -Path $FixtureEventsPath
@@ -357,10 +357,10 @@ function Invoke-AgentObserve {
         if ($null -ne $sample) {
             $summary['window'] = Add-AgentForegroundEvent -Sample $sample
         } else {
-            [void]$summary['messages'].Add('本轮未采集到前台窗口/空闲样本（未知，不编造）')
+            [void]$summary['messages'].Add('No foreground-window or idle sample was collected this round (unknown; nothing is invented)')
         }
     } else {
-        [void]$summary['messages'].Add('已禁用或不可用 Win32 窗口采集，前台应用/空闲视为未知（除非已导入夹具）')
+        [void]$summary['messages'].Add('Win32 window capture is disabled or unavailable. Foreground app and idle are treated as unknown (unless a fixture was imported)')
     }
     return $summary
 }
@@ -372,7 +372,7 @@ function Invoke-AgentWatch {
     $cfgInterval = [int](Get-AgentProperty -Object $script:AgentConfig -Name 'pollSeconds' -Default 60)
     if ($IntervalSeconds -le 0) { $IntervalSeconds = $cfgInterval }
     if ($IntervalSeconds -lt 1) { $IntervalSeconds = 60 }
-    Write-AgentHost -Message ('Watch 已开始，间隔 {0} 秒。按 Ctrl+C 或 q 回车退出。不会安装计划任务或后台服务。' -f $IntervalSeconds)
+    Write-AgentHost -Message ('Watch started. Interval {0} seconds. Press Ctrl+C, or q then Enter, to exit. No scheduled task or background service will be installed.' -f $IntervalSeconds)
     $script:AgentWatchStop = $false
     if (Get-Command -Name Invoke-AgentOpenYesterdaysScoreWindowIfNewDay -ErrorAction SilentlyContinue) {
         try { $null = Invoke-AgentOpenYesterdaysScoreWindowIfNewDay } catch { Write-AgentHost -Level 'WARN' -Message ('Invoke-AgentOpenYesterdaysScoreWindowIfNewDay failed') }
@@ -384,13 +384,13 @@ function Invoke-AgentWatch {
         while (-not $script:AgentWatchStop) {
             $st = Read-AgentState
             if ([string]$st['state'] -ne 'active') {
-                Write-AgentHost -Level 'WARN' -Message ('状态已变为 {0}，Watch 停止。' -f $st['state'])
+                Write-AgentHost -Level 'WARN' -Message ('State changed to {0}. Watch stopped.' -f $st['state'])
                 break
             }
             $obs = Invoke-AgentObserve
             $icsN = 0
             if ($null -ne $obs.ics -and $null -ne $obs.ics.imported) { $icsN = @($obs.ics.imported).Count }
-            Write-AgentHost -Message ('采样完成 ics相关={0} 文件变更事件={1} 文档={2} 日志={3} 笔记={4}' -f $icsN, @($obs.files).Count, @($obs.documents).Count, @($obs.journal).Count, @($obs.work_notes).Count)
+            Write-AgentHost -Message ('Sample complete: ics-related={0} file-change events={1} documents={2} journal={3} notes={4}' -f $icsN, @($obs.files).Count, @($obs.documents).Count, @($obs.journal).Count, @($obs.work_notes).Count)
             # Daily reports are button-only (GenerateReport). Watch does not auto-generate them.
             if (Get-Command -Name Invoke-AgentPhotoScoreIfDue -ErrorAction SilentlyContinue) {
                 try { $null = Invoke-AgentLocked -Script { Invoke-AgentPhotoScoreIfDue } } catch { Write-AgentHost -Level 'WARN' -Message 'Invoke-AgentPhotoScoreIfDue failed' }
@@ -417,9 +417,9 @@ function Invoke-AgentWatch {
             }
         }
     } catch [System.Management.Automation.PipelineStoppedException] {
-        Write-AgentHost -Message 'Watch 被中断。'
+        Write-AgentHost -Message 'Watch was interrupted.'
     } finally {
-        Write-AgentHost -Message 'Watch 已退出。未安装后台任务，也不会自动再次启动。'
+        Write-AgentHost -Message 'Watch exited. No background task was installed, and it will not start again on its own.'
     }
 }
 
@@ -427,10 +427,10 @@ function Invoke-AgentScheduledOnce {
     param([switch]$SkipWin32)
     $null = Assert-AgentCanCollect
     Invoke-AgentLocked -Script { Initialize-AgentData }
-    Write-AgentHost -Message '开始一次定时任务：读入必要材料，完成到期的长期记忆、世界观长文和照片评分后退出，不生成日报，不进入循环监视。'
+    Write-AgentHost -Message 'Starting one scheduled run: read the required material, finish due long-term memory, the worldview long-form, and photo scoring, then exit. No daily report is generated, and the watch loop is not entered.'
     $st = Read-AgentState
     if ([string]$st['state'] -ne 'active') {
-        Write-AgentHost -Level 'WARN' -Message ('当前状态为 {0}，一次定时任务结束。' -f $st['state'])
+        Write-AgentHost -Level 'WARN' -Message ('Current state is {0}. The one-shot scheduled task is ending.' -f $st['state'])
         return [ordered]@{ ok = $false; reason = 'not-active'; state = [string]$st['state'] }
     }
     if (Get-Command -Name Invoke-AgentOpenYesterdaysScoreWindowIfNewDay -ErrorAction SilentlyContinue) {
@@ -439,7 +439,7 @@ function Invoke-AgentScheduledOnce {
     $obs = Invoke-AgentObserve -SkipWin32:$SkipWin32
     $icsN = 0
     if ($null -ne $obs.ics -and $null -ne $obs.ics.imported) { $icsN = @($obs.ics.imported).Count }
-    Write-AgentHost -Message ('一次观察完成 ics相关={0} 文件变更事件={1} 文档={2} 日志={3} 笔记={4}' -f $icsN, @($obs.files).Count, @($obs.documents).Count, @($obs.journal).Count, @($obs.work_notes).Count)
+    Write-AgentHost -Message ('One observation complete: ics-related={0} file-change events={1} documents={2} journal={3} notes={4}' -f $icsN, @($obs.files).Count, @($obs.documents).Count, @($obs.journal).Count, @($obs.work_notes).Count)
     $reports = @()
     # Daily reports are button-only (GenerateReport). Evening Once does not auto-generate them.
     if (Get-Command -Name Invoke-AgentPhotoScoreIfDue -ErrorAction SilentlyContinue) {
@@ -467,7 +467,7 @@ function Invoke-AgentScheduledOnce {
             try { $null = Invoke-AgentLocked -Script { Invoke-AgentReportScoreFieldsIfChanged } } catch { }
         }
     }
-    Write-AgentHost -Message '一次定时任务已结束，进程即将退出。'
+    Write-AgentHost -Message 'The one-shot scheduled task has finished. The process is about to exit.'
     return [ordered]@{ ok = $true; reason = 'completed'; reports = $reports; memory = $mem }
 }
 

@@ -20,10 +20,10 @@ These are the hard product rules carried into the public Builder template. They 
 
 ## Four-button pipelines (showcase)
 
-- **生成报告** — official AI daily report path; respect configured DeepSeek windows; no raw-dump substitute when outside a window.
-- **更新个人长期记忆** — diaries → `data/memory/core.md` (topic headings such as 性格, 习惯, 志向与想法, 身体状况, 梦想, 近况, 未来目标).
-- **更新世界观** — `data/sources` → `data/memory/world.md`.
-- **生成身材管理报告** — `journal/picture` via configured vision model; keep image count/size limits; cooldown after API errors.
+- **Generate report** — official AI daily report path; respect configured DeepSeek windows; no raw-dump substitute when outside a window.
+- **Update personal long-term memory** — diaries → `data/memory/core.md` (topic headings such as Personality, Habits, Ambitions and ideas, Physical condition, Dreams, Recent activity, Future goals).
+- **Update worldview** — `data/sources` → `data/memory/world.md`.
+- **Generate body-management report** — `journal/picture` via configured vision model; keep image count/size limits; cooldown after API errors.
 
 ## Schedule windows
 

@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
-# 本地只读抽取：.txt / .docx / .xlsx / .pdf / .doc 正文与常见图片元数据。
-# PDF 与旧版 .doc 使用系统自带 IFilter（Windows.Data.Pdf.dll / OffFilt.dll），源码在 lib\AgentIFilter.cs。
-# 绝不写回源文件，不运行宏或公式，不调用 DeepSeek 或任何网络/云端视觉接口。
-# 未配置本地 OCR 时，图片只记录路径、大小与尺寸，分析结果为「未分析」。
+# Local read-only extract: body text of .txt / .docx / .xlsx / .pdf / .doc, and metadata of common images.
+# PDF and legacy .doc use the system IFilter (Windows.Data.Pdf.dll / OffFilt.dll). The source is lib\AgentIFilter.cs.
+# Never writes back to the source file, does not run macros or formulas, and does not call DeepSeek or any network or cloud vision API.
+# When local OCR is not configured, an image records only path, size, and dimensions. The analysis result is "not analyzed".
 
 function Initialize-AgentCodePages {
     if ($script:AgentCodePagesInit) { return }
@@ -130,7 +130,7 @@ function Convert-AgentBytesToText {
             $result['text'] = $text
             return $result
         } catch {
-            $result['reason'] = 'UTF-16LE 解码失败'
+            $result['reason'] = 'UTF-16LE decode failed'
             return $result
         }
     }
@@ -142,12 +142,12 @@ function Convert-AgentBytesToText {
             $result['text'] = $text
             return $result
         } catch {
-            $result['reason'] = 'UTF-16BE 解码失败'
+            $result['reason'] = 'UTF-16BE decode failed'
             return $result
         }
     }
 
-    # UTF-8（含 BOM 或无 BOM）
+    # UTF-8 (with or without a BOM)
     $utf8Strict = New-Object System.Text.UTF8Encoding $false, $true
     try {
         $text = $utf8Strict.GetString($Bytes, $offset, $Bytes.Length - $offset)
@@ -157,7 +157,7 @@ function Convert-AgentBytesToText {
         return $result
     } catch { }
 
-    # 无 BOM 的 UTF-16：偶数长度且大量 0 字节
+    # UTF-16 without a BOM: even length and many zero bytes
     if (($Bytes.Length % 2) -eq 0 -and $Bytes.Length -ge 4) {
         $oddZero = 0
         $evenZero = 0
@@ -203,7 +203,7 @@ function Convert-AgentBytesToText {
         } catch { }
     }
 
-    $result['reason'] = '编码未知'
+    $result['reason'] = 'Unknown encoding'
     $result['encoding'] = 'unknown'
     return $result
 }
@@ -259,12 +259,12 @@ function Get-AgentZipEntryText {
     $entry = Get-AgentZipEntryByName -Archive $Archive -Name $Name
     if ($null -eq $entry) { return $null }
     if ($entry.Length -gt $MaxBytes) {
-        throw ('压缩项过大：{0} size={1}' -f $Name, $entry.Length)
+        throw ('Zip entry is too large: {0} size={1}' -f $Name, $entry.Length)
     }
     if ($entry.CompressedLength -gt 0 -and $entry.Length -gt 1048576) {
         $ratio = ([double]$entry.Length) / ([double]$entry.CompressedLength)
         if ($ratio -gt 100) {
-            throw ('拒绝异常压缩比：{0}' -f $Name)
+            throw ('Refused an abnormal compression ratio: {0}' -f $Name)
         }
     }
     $s = $entry.Open()
@@ -319,7 +319,7 @@ function Get-AgentDocxExtract {
     }
     $ext = [System.IO.Path]::GetExtension($PathText)
     if ([string]::Equals($ext, '.doc', [System.StringComparison]::OrdinalIgnoreCase)) {
-        $result['reason'] = '不支持旧版 .doc，记为缺口'
+        $result['reason'] = 'Legacy .doc is not supported; recorded as a gap'
         return $result
     }
     Initialize-AgentCompression
@@ -331,13 +331,13 @@ function Get-AgentDocxExtract {
                 foreach ($e in $zip.Entries) {
                     $n = ([string]$e.FullName).Replace('\', '/')
                     if ($n -match '(?i)EncryptionInfo|EncryptedPackage') {
-                        $result['reason'] = '加密或受保护的文档，无法只读解包'
+                        $result['reason'] = 'Encrypted or protected document; cannot unpack it read-only'
                         return $result
                     }
                 }
                 $bodyXml = Get-AgentZipEntryText -Archive $zip -Name 'word/document.xml'
                 if ($null -eq $bodyXml) {
-                    $result['reason'] = '缺少 word/document.xml，可能不是有效 .docx'
+                    $result['reason'] = 'Missing word/document.xml; this may not be a valid .docx'
                     return $result
                 }
                 $chunks = New-Object System.Collections.Generic.List[string]
@@ -420,7 +420,7 @@ function Get-AgentXlsxExtract {
     }
     $ext = [System.IO.Path]::GetExtension($PathText)
     if ([string]::Equals($ext, '.xls', [System.StringComparison]::OrdinalIgnoreCase)) {
-        $result['reason'] = '不支持旧版 .xls，记为缺口'
+        $result['reason'] = 'Legacy .xls is not supported; recorded as a gap'
         return $result
     }
     Initialize-AgentCompression
@@ -432,13 +432,13 @@ function Get-AgentXlsxExtract {
                 foreach ($e in $zip.Entries) {
                     $n = ([string]$e.FullName).Replace('\', '/')
                     if ($n -match '(?i)EncryptionInfo|EncryptedPackage') {
-                        $result['reason'] = '加密或受保护的工作簿，无法只读解包'
+                        $result['reason'] = 'Encrypted or protected workbook; cannot unpack it read-only'
                         return $result
                     }
                 }
                 $wbXml = Get-AgentZipEntryText -Archive $zip -Name 'xl/workbook.xml'
                 if ($null -eq $wbXml) {
-                    $result['reason'] = '缺少 xl/workbook.xml，可能不是有效 .xlsx'
+                    $result['reason'] = 'Missing xl/workbook.xml; this may not be a valid .xlsx'
                     return $result
                 }
                 $shared = @()
@@ -610,7 +610,7 @@ function Get-AgentImageHeaderInfo {
     param([byte[]]$Bytes, [string]$FileName)
     $info = [ordered]@{ format = $null; width = $null; height = $null; reason = $null }
     if ($null -eq $Bytes -or $Bytes.Length -lt 4) {
-        $info['reason'] = '文件过短，无法识别图片格式'
+        $info['reason'] = 'File is too short to identify the image format'
         return $info
     }
     $ext = ''
@@ -630,7 +630,7 @@ function Get-AgentImageHeaderInfo {
         $info['format'] = 'gif'
         $info['width'] = [int](Get-AgentUInt16LE -Bytes $Bytes -Offset 6)
         $info['height'] = [int](Get-AgentUInt16LE -Bytes $Bytes -Offset 8)
-        $info['reason'] = 'GIF 仅解析头尺寸，不解码帧内容；若为动画亦只记录整体宽高'
+        $info['reason'] = 'GIF: only the header dimensions are parsed, and frame contents are not decoded. If it is animated, only the overall width and height are recorded.'
         return $info
     }
     # BMP
@@ -664,7 +664,7 @@ function Get-AgentImageHeaderInfo {
             if ($seglen -lt 2) { break }
             $i += $seglen
         }
-        $info['reason'] = 'JPEG 头中未找到 SOF，尺寸未知'
+        $info['reason'] = 'No SOF was found in the JPEG header; dimensions are unknown'
         return $info
     }
     # WebP
@@ -697,14 +697,14 @@ function Get-AgentImageHeaderInfo {
                 return $info
             }
         }
-        $info['reason'] = '已识别为 WebP，但未能从该变体解析尺寸'
+        $info['reason'] = 'Recognized as WebP, but dimensions could not be parsed from this variant'
         return $info
     }
 
     if ($ext -eq '.png' -or $ext -eq '.jpg' -or $ext -eq '.jpeg' -or $ext -eq '.gif' -or $ext -eq '.bmp' -or $ext -eq '.webp') {
-        $info['reason'] = '扩展名像图片，但文件头无法识别，尺寸未知'
+        $info['reason'] = 'The extension looks like an image, but the file header was not recognized; dimensions are unknown'
     } else {
-        $info['reason'] = '无法识别的图片格式'
+        $info['reason'] = 'Unrecognized image format'
     }
     return $info
 }
@@ -721,16 +721,16 @@ function Get-AgentImageMetadata {
         format               = $null
         width                = $null
         height               = $null
-        analysis             = '未分析'
+        analysis             = 'not analyzed'
         ocr                  = $false
         ocr_available        = $false
-        reason               = '未配置本地 OCR，仅记录元数据；不调用 DeepSeek 或任何云端视觉接口'
+        reason               = 'Local OCR is not configured. Only metadata is recorded. DeepSeek and any cloud vision API are not called.'
         exif_orientation     = $null
         orientation_applied  = $false
     }
     if ($info.Length -gt $max) {
         $result['ok'] = $false
-        $result['reason'] = '超过图片字节上限，未解析尺寸'
+        $result['reason'] = 'Over the image byte limit; dimensions were not parsed'
         return $result
     }
     try {
@@ -742,7 +742,7 @@ function Get-AgentImageMetadata {
         $result['width'] = $hdr.width
         $result['height'] = $hdr.height
         if (-not [string]::IsNullOrWhiteSpace([string]$hdr.reason)) {
-            $result['reason'] = (([string]$result['reason']) + '；' + [string]$hdr.reason)
+            $result['reason'] = (([string]$result['reason']) + '; ' + [string]$hdr.reason)
         }
         if ($null -eq $result['format']) { $result['ok'] = $false }
     } catch {
@@ -774,7 +774,7 @@ function Initialize-AgentIFilter {
         $csPath = Join-Path $root 'lib\AgentIFilter.cs'
     }
     if (-not (Test-Path -LiteralPath $csPath)) {
-        $script:AgentIFilterAddTypeError = '缺少 lib\AgentIFilter.cs'
+        $script:AgentIFilterAddTypeError = 'Missing lib\AgentIFilter.cs'
         return $false
     }
     try {
@@ -782,6 +782,7 @@ function Initialize-AgentIFilter {
         $script:AgentIFilterReady = $true
     } catch {
         $msg = [string]$_.Exception.Message
+        # The middle alternative is the localized "already exists" message.
         if ($msg -match 'already exists|已存在|duplicate') {
             $script:AgentIFilterReady = $true
         } else {
@@ -804,7 +805,7 @@ function Get-AgentIFilterExtract {
     }
     if (-not (Initialize-AgentIFilter)) {
         $why = [string]$script:AgentIFilterAddTypeError
-        if ([string]::IsNullOrWhiteSpace($why)) { $why = '未能初始化 IFilter' }
+        if ([string]::IsNullOrWhiteSpace($why)) { $why = 'Could not initialize IFilter' }
         $result['reason'] = $why
         return $result
     }
@@ -814,7 +815,7 @@ function Get-AgentIFilterExtract {
         $trunc = $false
         try { $trunc = [bool][AgentExtract.FilterText]::LastTruncated } catch { $trunc = $false }
         if ($null -eq $text) {
-            if ([string]::IsNullOrWhiteSpace($err)) { $err = '未能抽出文本' }
+            if ([string]::IsNullOrWhiteSpace($err)) { $err = 'Could not extract text' }
             $result['reason'] = $err
             return $result
         }
@@ -825,9 +826,9 @@ function Get-AgentIFilterExtract {
         $result['truncated'] = $trunc
         if ([string]::IsNullOrWhiteSpace($text)) {
             if ([string]::Equals($Kind, 'pdf', [System.StringComparison]::OrdinalIgnoreCase)) {
-                $result['reason'] = '未能从 PDF 抽出文本（可能是扫描件、图片型 PDF，或文件无法解析）'
+                $result['reason'] = 'Could not extract text from the PDF (it may be a scan, an image-only PDF, or a file that cannot be parsed)'
             } else {
-                $result['reason'] = '未能抽出文本（文件可能没有可检索的文字层）'
+                $result['reason'] = 'Could not extract text (the file may have no searchable text layer)'
             }
             $result['text'] = $text
             return $result
@@ -868,11 +869,11 @@ function Get-AgentLocalFileExtract {
         return (Get-AgentDocExtract -PathText $PathText)
     }
     if ([string]::Equals($ext, '.xls', [System.StringComparison]::OrdinalIgnoreCase)) {
-        return [ordered]@{ ok = $false; kind = 'xls'; path = $PathText; text = $null; reason = '不支持旧版 .xls，记为缺口' }
+        return [ordered]@{ ok = $false; kind = 'xls'; path = $PathText; text = $null; reason = 'Legacy .xls is not supported; recorded as a gap' }
     }
     if (Test-AgentExtensionInList -PathText $PathText -Extensions (Get-AgentSupportedImageExtensions)) {
         return (Get-AgentImageMetadata -PathText $PathText)
     }
-    return [ordered]@{ ok = $false; kind = 'other'; path = $PathText; text = $null; reason = '不支持的扩展名，已跳过' }
+    return [ordered]@{ ok = $false; kind = 'other'; path = $PathText; text = $null; reason = 'Unsupported extension; skipped' }
 }
 

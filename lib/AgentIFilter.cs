@@ -133,7 +133,7 @@ namespace AgentExtract
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path))
                 {
-                    LastError = "文件不存在";
+                    LastError = "File does not exist";
                     return null;
                 }
 
@@ -149,7 +149,7 @@ namespace AgentExtract
                     Guid clsid;
                     if (!TryResolve(path, out clsid))
                     {
-                        LastError = "未找到该扩展名的系统 IFilter";
+                        LastError = "No system IFilter was found for this extension";
                         return null;
                     }
 
@@ -157,7 +157,7 @@ namespace AgentExtract
                     hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1, ref iid, out pUnk);
                     if (hr != 0 || pUnk == IntPtr.Zero)
                     {
-                        LastError = "无法创建 IFilter，hr=0x" + ((uint)hr).ToString("X8");
+                        LastError = "Could not create IFilter, hr=0x" + ((uint)hr).ToString("X8");
                         return null;
                     }
 
@@ -234,8 +234,8 @@ namespace AgentExtract
                     if (!loaded)
                     {
                         LastError = string.IsNullOrEmpty(bindErr)
-                            ? "IFilter 已创建但无法加载文件"
-                            : ("IFilter 无法加载文件：" + bindErr);
+                            ? "IFilter was created but could not load the file"
+                            : ("IFilter could not load the file: " + bindErr);
                         return null;
                     }
                 }
@@ -245,7 +245,7 @@ namespace AgentExtract
                 hr = Marshal.QueryInterface(pUnk, ref iidF, out pFilt);
                 if (hr != 0)
                 {
-                    LastError = "对象不支持 IFilter 接口";
+                    LastError = "Object does not support the IFilter interface";
                     return null;
                 }
 
@@ -257,7 +257,7 @@ namespace AgentExtract
                 hr = filter.Init(initFlags, 0, IntPtr.Zero, ref pdw);
                 if (hr != 0)
                 {
-                    LastError = "IFilter.Init 失败，hr=0x" + ((uint)hr).ToString("X8");
+                    LastError = "IFilter.Init failed, hr=0x" + ((uint)hr).ToString("X8");
                     return null;
                 }
 
